@@ -17,6 +17,7 @@ from inference.inference_exceptions import CheckpointError
 from inference.shared_model import CHECKPOINT_FORMAT
 from memory.identifiers import require_identifier
 from memory.memory_database import MemoryDatabase, Schema
+from portability import files as portable
 from storage.timestamps import utc_now
 
 logger = get_logger(__name__)
@@ -172,12 +173,8 @@ class CheckpointStore:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, path)
-            directory = os.open(self.directory, os.O_RDONLY)
-            try:
-                os.fsync(directory)
-            finally:
-                os.close(directory)
+            portable.replace(temporary, path)
+            portable.fsync_directory(self.directory)
         except BaseException:
             temporary.unlink(missing_ok=True)
             raise

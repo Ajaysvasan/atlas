@@ -1,0 +1,33 @@
+# Optional: PostgreSQL with pgvector in a container, for a machine without a
+# local install (Docker Desktop on Windows and macOS, Docker or Podman on Linux).
+# It takes its database, user, password and port from backend/app/.env, so the
+# two services connect to it with no other change:
+#
+#     docker compose -f docker/postgres.compose.yaml --env-file backend/app/.env up -d
+#     docker compose -f docker/postgres.compose.yaml --env-file backend/app/.env down     # stop (data kept)
+#
+# Not backend/atlas/compose.yaml on purpose: Spring Boot's docker-compose
+# support starts whatever that file lists every time the Java API starts.
+name: atlas-postgres
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${DB_NAME:-Vectors}
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in backend/app/.env}
+    ports:
+      # Loopback only: the database is never reachable from the network.
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - atlas-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  atlas-pgdata:

@@ -7,7 +7,7 @@ import numpy
 
 from config import get_logger
 from data_layer.ingestion.nodes.nodes import EmbeddedChunk
-from data_layer.vector_db_manager.vectorDB_diskann import VectorDb_diskann as vdap
+from data_layer.vector_db_manager.vector_backend import DISKANN, vector_backend
 
 logger = get_logger(__name__)
 
@@ -40,7 +40,11 @@ class VectorDbManager:
             max_vectors,
             num_threads,
         )
-        self.vector_db = vdap(
+        if vector_backend() == DISKANN:
+            from data_layer.vector_db_manager.vectorDB_diskann import VectorDb_diskann as recent_index
+        else:
+            from data_layer.vector_db_manager.exact_index import ExactRecentIndex as recent_index
+        self.vector_db = recent_index(
             self.distance_metrics,
             self.vector_dtype,
             self.dimensions,

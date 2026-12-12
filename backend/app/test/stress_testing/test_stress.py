@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 
 class _StubModel:
@@ -193,6 +194,7 @@ class RecordingIndex:
         self._leave()
 
 
+@pytest.mark.needs_diskann
 class TestVectorStoreUnderConcurrency(StressTestCase):
 
     WORKERS = 12

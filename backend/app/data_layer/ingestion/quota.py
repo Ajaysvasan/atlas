@@ -1,6 +1,5 @@
 """The one place ingestion asks how much the corpus occupies and whether it may grow."""
 
-import fcntl
 import os
 import shutil
 import threading
@@ -9,6 +8,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, Iterator, NamedTuple
 
 from config import Config, get_logger
+from portability import files as portable
 from data_layer.datalayer_exceptions.datalayer_exceptions import (
     IngestionQuotaExceeded,
     InsufficientDiskSpace,
@@ -155,10 +155,10 @@ class IngestionQuota:
         with _process_lock:
             descriptor = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
             try:
-                fcntl.flock(descriptor, fcntl.LOCK_EX)
+                portable.lock(descriptor)
                 used = self.usage().total
                 self.require_room(used, estimated_bytes)
                 yield Reservation(self, used, estimated_bytes)
             finally:
-                fcntl.flock(descriptor, fcntl.LOCK_UN)
+                portable.unlock(descriptor)
                 os.close(descriptor)

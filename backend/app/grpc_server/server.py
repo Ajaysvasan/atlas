@@ -71,8 +71,10 @@ def serve(settings: GrpcSettings | None = None, acquisition: bool = True, lease=
                                  exchanges=conversation_table.open_conversation_table())
         server, port = build_server(servicer, settings)
         stop = threading.Event()
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            signal.signal(sig, lambda number, frame: stop.set())
+        # SIGBREAK is Ctrl+Break in a Windows console, which has no SIGTERM to send.
+        for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGBREAK", None)):
+            if sig is not None:
+                signal.signal(sig, lambda number, frame: stop.set())
         server.start()
         logger.info("Atlas gRPC listening on %s:%d (%s)", settings.bind, port, "TLS" if settings.tls else "plaintext")
         print(f"Atlas gRPC server listening on {settings.bind}:{port}", flush=True)

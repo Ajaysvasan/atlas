@@ -233,6 +233,6 @@ class Acquirer:
             digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
             path = target / f"{digest[:16]}.txt"
             path.write_text(body, encoding="utf-8")
-            files[path] = {"file": str(path.relative_to(self.corpus_directory)), "source_url": url,
+            files[path] = {"file": path.relative_to(self.corpus_directory).as_posix(), "source_url": url,
                            "topic": topic, "fetched_at": utc_now(), "sha256": digest}
         return files

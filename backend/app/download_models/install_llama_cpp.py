@@ -114,7 +114,8 @@ def cmake_args(backend: str, architecture: str | None = None) -> str:
         if architecture:
             args += f" -DCMAKE_CUDA_ARCHITECTURES={architecture}"
         return args
-    return {"rocm": "-DGGML_HIPBLAS=on", "metal": "-DGGML_METAL=on"}.get(backend, "")
+    # GGML_HIP, not the old GGML_HIPBLAS: llama.cpp ignores that name now, which built for the CPU.
+    return {"rocm": "-DGGML_HIP=on", "metal": "-DGGML_METAL=on"}.get(backend, "")
 
 
 def install_command(requirement: str, has_pip: bool, uv: str | None, rebuild: bool) -> list[str]:
@@ -137,6 +138,32 @@ def install_command(requirement: str, has_pip: bool, uv: str | None, rebuild: bo
     )
 
 
+def os_release(path: str = "/etc/os-release") -> set[str]:
+    """This Linux distribution's ID and ID_LIKE words (e.g. {'ubuntu', 'debian'}); empty if unknown."""
+    words: set[str] = set()
+    try:
+        with open(path, encoding="utf-8") as release:
+            for line in release:
+                key, _, value = line.strip().partition("=")
+                if key in ("ID", "ID_LIKE"):
+                    words.update(value.strip('"\'').lower().split())
+    except OSError:
+        pass
+    return words
+
+
+def secure_boot_fix(distribution: set[str]) -> str:
+    """How to enroll the key this distribution signs its NVIDIA module with."""
+    if distribution & {"fedora", "rhel", "centos"}:
+        key = "sudo mokutil --import /etc/pki/akmods/certs/public_key.der"
+    elif distribution & {"ubuntu", "debian"}:
+        key = "sudo mokutil --import /var/lib/shim-signed/mok/MOK.der"
+    else:
+        key = "sudo mokutil --import <the key your distribution's NVIDIA guide names>"
+    return (f"enroll the key the module was signed with ({key}, reboot, Enroll MOK) "
+            "or turn Secure Boot off")
+
+
 def choose_backend(requested: str) -> str:
     if requested != "auto":
         return requested
@@ -145,9 +172,8 @@ def choose_backend(requested: str) -> str:
     if nvidia_hardware_present():
         raise SystemExit(
             "An NVIDIA GPU is installed but its driver is not loaded (nvidia-smi fails).\n"
-            "On Linux with Secure Boot this is usually an unsigned kernel module: enroll the akmods key "
-            "(sudo mokutil --import /etc/pki/akmods/certs/public_key.der, reboot, Enroll MOK) or turn "
-            "Secure Boot off, then run this again.\n"
+            "With Secure Boot on this is usually an unsigned kernel module: "
+            f"{secure_boot_fix(os_release())}, then run this again.\n"
             "To install for the CPU anyway: --backend cpu"
         )
     if has_amd_gpu():
@@ -155,6 +181,37 @@ def choose_backend(requested: str) -> str:
     if has_apple_silicon():
         return "metal"
     return "cpu"
+
+
+def visual_studio_has_cpp() -> bool:
+    """Whether Visual Studio (or its Build Tools) has the C++ toolset; CMake finds it through vswhere."""
+    root = os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")
+    vswhere = os.path.join(root, "Microsoft Visual Studio", "Installer", "vswhere.exe")
+    if not os.path.exists(vswhere):
+        return False
+    found = _run([vswhere, "-latest", "-products", "*", "-requires",
+                  "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"])
+    return found.returncode == 0 and bool(found.stdout.strip())
+
+
+def compiler_problem(system: str | None = None) -> str | None:
+    """Why llama.cpp cannot be compiled here, or None. Checked before minutes go into a build."""
+    system = system or platform.system()
+    if system == "Windows":
+        if shutil.which("cl") or visual_studio_has_cpp():
+            return None
+        return ("Building llama-cpp-python on Windows needs a C++ compiler: install Visual Studio "
+                "Build Tools with the \"Desktop development with C++\" workload "
+                "(https://visualstudio.microsoft.com/visual-cpp-build-tools/), then run this again.")
+    if any(shutil.which(name) for name in ("c++", "g++", "clang++")):
+        return None
+    if system == "Darwin":
+        return ("Building llama-cpp-python needs Apple's command line tools: run "
+                "`xcode-select --install`, then run this again.")
+    return ("Building llama-cpp-python needs a C++ compiler, which is not on PATH. Install your "
+            "distribution's build tools (Fedora: sudo dnf install gcc-c++; Debian/Ubuntu: sudo apt "
+            "install build-essential; Arch: sudo pacman -S base-devel; openSUSE: sudo zypper install "
+            "gcc-c++), then run this again.")
 
 
 def check_cuda_toolkit(architecture: str | None) -> None:
@@ -182,6 +239,10 @@ def install(argv=None) -> int:
     print("=== llama-cpp-python installer ===\n")
     backend = choose_backend(args.backend)
     architecture = detect_compute_capability() if backend == "cuda" else None
+    if not args.dry_run:
+        problem = compiler_problem()
+        if problem:
+            raise SystemExit(problem)
     if backend == "cuda" and not args.dry_run:
         check_cuda_toolkit(architecture)
     installed = installed_version()

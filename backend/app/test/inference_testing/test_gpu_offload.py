@@ -302,7 +302,11 @@ def test_a_cpu_only_service_does_not_ask_torch_for_a_gpu(model_file, monkeypatch
 class TestStatus:
     @pytest.fixture(autouse=True)
     def _llama_cpp_present(self):
-        pytest.importorskip("llama_cpp")
+        import importlib.machinery
+
+        # importorskip is fooled by the stub other tests leave in sys.modules.
+        if importlib.machinery.PathFinder.find_spec("llama_cpp") is None:
+            pytest.skip("llama-cpp-python is not installed")
 
     def _facts(self, model_file, **draft):
         model = SharedModel(ModelSpec(model_file, n_gpu_layers=0), loader=lambda s: FakeLlama())

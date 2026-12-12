@@ -62,20 +62,47 @@ the model, embedder, reranker and index before the first prompt.
 The corpus is built with `uv run python scripts/build_corpus.py` (58 named pages
 from postgresql.org, sqlite.org, cassandra.apache.org, ingested inside the
 quota, provenance in `data/corpus/manifest.jsonl`) and checked with
-`scripts/validate_corpus.py`. `bash scripts/cli_smoke.sh` drives the real CLI
+`scripts/validate_corpus.py`. `uv run --no-sync python scripts/cli_smoke.py` drives the real CLI
 through stdin across a restart.
+
+`uv run --no-sync python scripts/make_secrets.py` writes `ATLAS_JWT_SECRET` and
+`ATLAS_GRPC_SERVICE_TOKEN` once to `~/.config/atlas/secrets.env` (`ATLAS_SECRETS_FILE`
+moves it), as plain `KEY=value` lines (0600), keeping existing values (`--rotate` replaces
+them) and never printing them. `GrpcSettings.from_environment()` reads it after `.env`
+(`portability/secrets_file.py`), and Java reads it through a second `spring.config.import`,
+so neither needs `source`. The environment wins over both files. The root `conftest.py` points
+`ATLAS_SECRETS_FILE` at a missing file in every test.
+
+**Platforms:** Linux x86_64/aarch64 (glibc ≥ 2.28), Windows x64 and Apple Silicon macOS 14+.
+`required-environments` in `pyproject.toml` makes `uv lock` fail if any of them loses its
+wheels. Intel macOS, musl and Windows on ARM have no torch wheels and are unsupported. What
+differs per OS lives in `portability/files.py`: `try_lock`/`lock`/`unlock`/`held_elsewhere`
+(fcntl, or msvcrt on Windows, which has no shared locks, so the monitor's probe takes and
+drops the exclusive lock), `fsync_directory` (a no-op on Windows), `replace` (retries
+Windows sharing violations), and `lower_priority` / `background_creation_flags` for the
+index builder. Never `import fcntl` or `os.open` a directory anywhere else. `main.py`
+reconfigures stdout/stderr to UTF-8 with `errors="replace"` (Windows pipes are cp1252).
+Manifest paths are stored with `as_posix()`.
 
 First checkout: `uv sync --all-extras` builds `.venv` from the lock, downloading
 CPython 3.11 if needed. **3.11 is a hard ceiling, not a preference** —
 `diskannpy` has never published a wheel past `cp311` in its entire release
-history, so a newer Python has no on-disk ANN index without a source build.
+history, so a newer Python has no on-disk ANN index without a source build. It also has
+wheels only for Linux x86_64 and Windows x64, so its dependency carries a platform marker,
+and `psutil` and a Windows-only torch source (PyTorch's cu130 index) are in `pyproject.toml`.
+Use `uv sync --all-extras --inexact` to add new dependencies without removing
+llama-cpp-python.
 `llama-cpp-python` is deliberately not a dependency, so **`uv sync` removes it**.
 Reinstall with `uv run --no-sync python download_models/install_llama_cpp.py`: it
 picks the backend (CUDA with the GPU's `CMAKE_CUDA_ARCHITECTURES`, ROCm, Metal, CPU),
 keeps the installed version, installs through `uv pip --python <venv>` when the venv
 has no pip, rebuilds only llama-cpp-python (`--reinstall-package`, so numpy stays as
-locked), refuses a CUDA build without `nvcc` or below 12.8 for Blackwell, and stops
-with the Secure Boot fix when an NVIDIA card is present but `nvidia-smi` fails
+locked), refuses to start without a C++ compiler (`compiler_problem`: `c++`/`g++`/`clang++`,
+or MSVC found through `cl` or vswhere on Windows, with the platform's install hint), refuses a
+CUDA build without `nvcc` or below 12.8 for Blackwell, and stops with the Secure Boot fix when
+an NVIDIA card is present but `nvidia-smi` fails. That fix names the distribution's MOK key
+from `/etc/os-release`: akmods for Fedora/RHEL, shim-signed for Ubuntu/Debian.
+ROCm is `-DGGML_HIP=on`, because llama.cpp ignores the old `GGML_HIPBLAS`
 (`--backend`, `--version`, `--dry-run`). The draft model is
 fetched by `uv run python download_models/download_draft_model.py`; set
 `HF_HUB_DISABLE_XET=1` if the Xet transfer stalls.
@@ -103,9 +130,16 @@ uv run pytest test/ -m real_model                 # Real draft model; self-skipp
 uv run pytest test/data_layer_testing/test_data_layer_production.py::TestClass::test_name -v
 ```
 
-**2450 passed** is the expected full result: 2436 without the model and 14
+**2500 passed** is the expected full result: 2486 without the model and 14
 `real_model` tests (KV checkpoints against llama.cpp, and the pipeline with the
-real model). The real-model tests skip themselves when `llama_cpp` or the model
+real model). Where `diskannpy` is not installed (macOS, ARM Linux), the
+`real_diskann` fixture and the `needs_diskann` marker skip the DiskANN-specific
+tests. Checks for whether llama.cpp or DiskANN is installed use
+`importlib.machinery.PathFinder.find_spec`, never `importorskip` or
+`importlib.util.find_spec`, because the stubs some tests leave in `sys.modules` fool those.
+The root `conftest.py` pins `Config.VECTOR_BACKEND` to `auto` per test.
+`.github/workflows/ci.yml` runs the suite without the model on Linux x86_64 and ARM, Windows
+and macOS. The real-model tests skip themselves when `llama_cpp` or the model
 file is missing; the live tests when PostgreSQL is unreachable. `-rs` prints
 which precondition failed, and `scripts/smoke.py` checks the whole setup.
 
@@ -147,7 +181,7 @@ All orchestrated by `data_layer/ingestion/ingestion_pipeline.py`.
 - **Chunker** (`Chunker/chunker.py`): Routes to `HierarchicalChunker` (documents with sections) or `RecursiveChunker` (flat docs). chunk_size=256, overlap=20. Both chunkers window text through `Chunker/windowing.py::sliding_windows`, which breaks on word boundaries and guarantees `len(chunk) <= chunk_size`. Chunk, context and section ids all bind position as well as content, so repeated text does not collide; all writes are `on conflict do nothing`, so re-ingesting an unchanged folder is a no-op rather than a `UNIQUE` failure — for labels too: `vector_meta_data` is unique on `chunkId` and on `vectorId`, and inserting a known chunk hands back its existing label (bug 5.21).
 - **EmbeddingManager** (`embedding/EmbeddingManager.py`): SentenceTransformer `all-MiniLM-L6-v2`, 128-dim float32, batch size 64. Vector ids come from `embedding/vector_ids.py::vector_id_for(chunk_id)` — MD5 of the chunk id, 63 bits
 - **Vectors and labels** (`IngestionPipeline.batch_insert_vectors`): the vector goes to pgvector under its vector id (project id `Config.GLOBAL_VECTOR_SCOPE`, `"global"`) **before** `vector_meta_data` allocates its DiskANN label, so a label never exists without a stored vector. The vector id is **required** — `MissingVectorId` / `MalformedVectorId`, and the column is `NOT NULL` with a `CHECK` — and `label` is the only number generated (bug 5.22). `vector_meta_data` holds no vectors
-- **The DiskANN index** (`vector_db_manager/`): a **built generation** on disk (`index_generations.py`) — a static memory index while it fits `VECTOR_INDEX_RAM_MB` (512), a static disk index with a RAM-budgeted node cache past it — opened, not rebuilt, at startup; plus the vectors ingested since, in a dynamic index capped at `RECENT_VECTOR_CAPACITY` (20k). `VectorDbManager` searches both and merges by distance. Ingestion builds a new generation every `INDEX_REBUILD_AT` (10k) vectors, in a separate process, and swaps `CURRENT` atomically. diskannpy 0.7.0 cannot save its dynamic index at all (5.20). **Every allocation is admitted against free memory first** (`memory_guard.py`; Linux overcommits, so a `MemoryError` never comes): short of memory, disk, a usable generation or PostgreSQL, the index degrades — smaller cache, previous generation, built index only, keyword search alone — and never takes the app down; the builder sets its own `oom_score_adj` to 1000. No search asks a part for more than it holds (5.18, 5.24), a disk index is never searched with one thread (it hangs, 5.24), and the recent index is built with `saturate_graph=True` (5.19). See `vector_db_manager/README.md`
+- **The DiskANN index** (`vector_db_manager/`): a **built generation** on disk (`index_generations.py`) — a static memory index while it fits `VECTOR_INDEX_RAM_MB` (512), a static disk index with a RAM-budgeted node cache past it — opened, not rebuilt, at startup; plus the vectors ingested since, in a dynamic index capped at `RECENT_VECTOR_CAPACITY` (20k). `VectorDbManager` searches both and merges by distance. Ingestion builds a new generation every `INDEX_REBUILD_AT` (10k) vectors, in a separate process, and swaps `CURRENT` atomically. diskannpy 0.7.0 cannot save its dynamic index at all (5.20). **Where diskannpy has no wheel** (macOS, ARM Linux), or with `ATLAS_VECTOR_BACKEND=exact`, `vector_backend.py` chooses `exact_index.py`. Its `ExactRecentIndex` has the same calls as `VectorDb_diskann`, and an `exact` generation is built in-process. That generation keeps `vectors.bin` and is searched through a memmap with precomputed squared norms. Distances use DiskANN's scale (squared L2), so merging with a DiskANN part is consistent. The backend chooses what is built. Any generation whose library is installed is opened, and one that cannot be opened here counts as not built (`through()` is 0), so the next ingestion rebuilds it. **Every allocation is admitted against free memory first** (`memory_guard.py`; Linux overcommits, so a `MemoryError` never comes): short of memory, disk, a usable generation or PostgreSQL, the index degrades — smaller cache, previous generation, built index only, keyword search alone — and never takes the app down; the builder sets its own `oom_score_adj` to 1000. No search asks a part for more than it holds (5.18, 5.24), a disk index is never searched with one thread (it hangs, 5.24), and the recent index is built with `saturate_graph=True` (5.19). See `vector_db_manager/README.md`
 
 ### Query Pipeline (`pipeline/`)
 
@@ -245,7 +279,7 @@ Hierarchical organization: Topic → Project → Conversation → Snapshot
 
 | Store | Path | Purpose |
 |-------|------|---------|
-| DiskANN index | `data/disk_ann_index/` | `gen-NNNNNN/` built generations (the current one and the one before, as a fallback) and `CURRENT` naming the one in use; plus an in-memory index of what was ingested since |
+| Vector index | `data/disk_ann_index/` | `gen-NNNNNN/` built generations (`memory`/`disk` by DiskANN, `exact` elsewhere) (the current one and the one before, as a fallback) and `CURRENT` naming the one in use; plus an in-memory index of what was ingested since |
 | SQLite (chunker) | `data/hierarchical_db/` | Chunk metadata: `Documents`, `Sections`, `Contexts`, `Chunks` for the hierarchical path and `Documents`, `RecursiveChunks` for the flat one; plus `vector_meta_data` — each DiskANN label, its vector id and its chunk, no vectors (`vectorMetaDataRepository.py`); and `document_owners`, who may retrieve each uploaded document |
 | SQLite (memory) | `data/memory/memory_layer/memory_layer.db` | **Every** memory table, one file (`memory_database.py`): topics, the project registry and its snapshot chain, conversation turns and snapshot metadata, the conversation mapping and `inference_checkpoints`. (`conversations_migrated` is the pre-9.14 registry, kept as a backup and never read.) Foreign keys enforced across all of them. WAL journal (so `.db-wal` and `.db-shm` sit alongside it), `synchronous=NORMAL`. The old `data/topic_db/`, `data/project_db/` and `data/memory_mapping/` files are no longer read |
 | PostgreSQL | localhost:5432, DB `Vectors` | Every vector, via pgvector (`vectorRepository.py`): document chunks under project id `"global"`, the memory layer's under theirs; `conversation_table`, the exchange log (query, response); and `conversations`, the registry (id, owner, unique name, start) |
@@ -307,12 +341,13 @@ Central config class with constants:
 - `MAX_VECTORS`: 1,000,000 — the corpus size designed for; no index is sized to it
 - `VECTOR_INDEX_RAM_MB` (512), `RECENT_VECTOR_CAPACITY` (20,000), `INDEX_REBUILD_AT` (10,000), `MEMORY_HEADROOM_MB` (256), `GLOBAL_VECTOR_SCOPE` (`"global"`)
 - `INDEX_PATH`, `DB_PATH`, `CONVERSATION` paths
+- `VECTOR_BACKEND` (`auto`; `ATLAS_VECTOR_BACKEND`: `auto`/`diskann`/`exact`, validated at import). `diskann` without diskannpy degrades to `exact` with one warning
 - `SHARED_MODEL_CONTEXT_WINDOW` (32768), `MAIN_MODEL_PATH` (None = the draft answers), `MODEL_THREADS`, `MODEL_GPU_LAYERS` (-1; `ATLAS_GPU_LAYERS`), `TORCH_DEVICE` (`auto`; `ATLAS_TORCH_DEVICE`) — both validated at import
 - `THINKING_*` budgets (workers 2, job retries 1, runtime retries 1, plan revisions 1, planned jobs 3, deadline 900 s); `GENERATION_MAX_TOKENS` (1200), `GENERATION_CONTEXT_TOKENS` (12000), `GENERATION_HISTORY_TURNS` (6)
 - `INFERENCE_CACHE_DIR`, `INFERENCE_CACHE_MAX_BYTES` (2 GiB, LRU); `RUN_DIR` (`data/run`, the service lock and state)
 - `MAX_INGESTION_STORAGE_BYTES` (1 GiB), `MAX_ACQUISITION_STORAGE_BYTES` (256 MiB), `MAX_ACQUISITION_DOWNLOAD_BYTES` (16 MiB): bytes or `None`; the environment overrides each (`null`/`none` = unlimited, anything non-positive is refused at import). `INGESTION_DISK_RESERVE_BYTES` (512 MiB), `CORPUS_DIR`
 - `LOG_FILE`, `DEBUG`: defaults `main.py` hands to `configure_logging()`
-- Not in `Config`: the gRPC server reads its own environment (`grpc_server/settings.py`) — `ATLAS_GRPC_SERVICE_TOKEN` (required), `ATLAS_GRPC_BIND` (`127.0.0.1`), `ATLAS_GRPC_PORT` (50051), `ATLAS_GRPC_TLS_CERT`/`_KEY`/`_CLIENT_CA`, `ATLAS_GRPC_WORKERS` (8), `ATLAS_GRPC_MAX_WAITING` (4), `ATLAS_UPLOAD_MAX_FILES` (10), `ATLAS_UPLOAD_MAX_FILE_BYTES` (25 MiB), `ATLAS_UPLOAD_MAX_REQUEST_BYTES` (100 MiB), `ATLAS_QUERY_MAX_CHARS` (8000); `.env` is loaded first
+- Not in `Config`: the gRPC server reads its own environment (`grpc_server/settings.py`) — `ATLAS_GRPC_SERVICE_TOKEN` (required), `ATLAS_GRPC_BIND` (`127.0.0.1`), `ATLAS_GRPC_PORT` (50051), `ATLAS_GRPC_TLS_CERT`/`_KEY`/`_CLIENT_CA`, `ATLAS_GRPC_WORKERS` (8), `ATLAS_GRPC_MAX_WAITING` (4), `ATLAS_UPLOAD_MAX_FILES` (10), `ATLAS_UPLOAD_MAX_FILE_BYTES` (25 MiB), `ATLAS_UPLOAD_MAX_REQUEST_BYTES` (100 MiB), `ATLAS_QUERY_MAX_CHARS` (8000); `.env` is loaded first, then the secrets file (`ATLAS_SECRETS_FILE`, default `~/.config/atlas/secrets.env`)
 
 ### Exception Hierarchy
 

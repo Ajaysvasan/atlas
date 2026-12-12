@@ -12,6 +12,7 @@ import ast
 import json
 import logging
 import os
+import sys
 import threading
 from pathlib import Path
 
@@ -392,6 +393,7 @@ class TestRobustness:
             "a.log.2",
         ]
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="chmod cannot make a Windows directory unwritable")
     def test_an_unwritable_log_path_leaves_the_console_working(self, tmp_path):
         blocked = tmp_path / "blocked"
         blocked.mkdir()

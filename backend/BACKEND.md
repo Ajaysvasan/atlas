@@ -20,18 +20,25 @@ Prerequisites: Java 21, Python via `uv` (see `app/CLAUDE.md`), the model in
 `app/.env`.
 
 ```bash
-# Once per shell: two shared secrets (never commit them)
-export ATLAS_JWT_SECRET="$(openssl rand -base64 48)"        # Java only
-export ATLAS_GRPC_SERVICE_TOKEN="$(openssl rand -hex 32)"   # both sides, same value
+# Once: the two shared secrets, in ~/.config/atlas/secrets.env (never in the repository)
+cd app
+uv run --no-sync python scripts/make_secrets.py
 
 # 1. Python pipeline (loads the model, embedder, reranker and index first)
-cd app
 uv run --no-sync python main.py serve              # add --no-acquire for no web fetches
 
-# 2. Java API (another shell, same two variables)
+# 2. Java API, in another shell (Windows: .\mvnw.cmd)
 cd atlas
 ./mvnw spring-boot:run                              # or: ./mvnw package && java -jar target/atlas-*.jar
 ```
+
+Both services read the secrets file themselves: Java through a second `spring.config.import`
+and Python in `GrpcSettings.from_environment()`. Nothing has to be exported, on any platform.
+The file holds `ATLAS_JWT_SECRET` (Java only) and `ATLAS_GRPC_SERVICE_TOKEN` (both sides,
+same value). A variable set in the environment wins over the file, and so does Python's
+`app/.env`. `ATLAS_SECRETS_FILE` moves the file for both services. A file in the older
+`export KEY="value"` form, made for `source`, is read by Python but not by Java. Run
+`make_secrets.py` once to rewrite it in the plain form, keeping the values.
 
 Use `uv run --no-sync`: a plain `uv sync` removes llama-cpp-python (bug 9.9).
 
@@ -58,6 +65,7 @@ never runs `clean`.
 | `ATLAS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | CORS; `*` is ignored |
 | `ATLAS_DB_URL`, `ATLAS_DB_USER`, `ATLAS_DB_PASSWORD` | from `DB_*` in `app/.env` | PostgreSQL |
 | `ATLAS_ENV_FILE` | `../app/.env` | where the `DB_*` settings are read from |
+| `ATLAS_SECRETS_FILE` | `~/.config/atlas/secrets.env` | where the JWT secret and the service token are read from (written by `app/scripts/make_secrets.py`) |
 | `ATLAS_ARGON2_MEMORY_KIB`, `_ITERATIONS`, `_PARALLELISM`, `_MAX_CONCURRENT` | `65536`, `3`, `1`, `4` | Argon2id work factor |
 
 Upload limits are `atlas.upload.*` and `spring.servlet.multipart.*`: 10 files, 25 MB each,
@@ -68,7 +76,8 @@ address, 10 per 15 minutes per email, and 10 registrations per hour per address.
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `ATLAS_GRPC_SERVICE_TOKEN` | **required** | at least 16 chars; every call must carry it |
+| `ATLAS_GRPC_SERVICE_TOKEN` | **required** | at least 16 chars; every call must carry it. Read from the environment, then `app/.env`, then the secrets file |
+| `ATLAS_SECRETS_FILE` | `~/.config/atlas/secrets.env` | the same file the Java side reads |
 | `ATLAS_GRPC_BIND` / `ATLAS_GRPC_PORT` | `127.0.0.1` / `50051` | binding anywhere but loopback requires TLS |
 | `ATLAS_GRPC_TLS_CERT`, `_TLS_KEY`, `_TLS_CLIENT_CA` | unset | TLS; a client CA turns on mTLS |
 | `ATLAS_GRPC_WORKERS` / `ATLAS_GRPC_MAX_WAITING` | `8` / `4` | gRPC threads; requests that may queue behind the running one |

@@ -41,7 +41,7 @@ class TestCommand:
     @pytest.mark.parametrize("backend, architecture, expected", [
         ("cuda", "120", "-DGGML_CUDA=on -DCMAKE_CUDA_ARCHITECTURES=120"),
         ("cuda", None, "-DGGML_CUDA=on"),
-        ("rocm", None, "-DGGML_HIPBLAS=on"),
+        ("rocm", None, "-DGGML_HIP=on"),
         ("metal", None, "-DGGML_METAL=on"),
         ("cpu", None, ""),
     ])
@@ -56,6 +56,45 @@ class TestDetection:
         with pytest.raises(SystemExit, match="driver is not loaded") as stopped:
             installer.choose_backend("auto")
         assert "mokutil --import" in str(stopped.value) and "--backend cpu" in str(stopped.value)
+
+    @pytest.mark.parametrize("release, key", [
+        ('ID=fedora\n', "/etc/pki/akmods/certs/public_key.der"),
+        ('ID="rocky"\nID_LIKE="rhel centos fedora"\n', "/etc/pki/akmods/certs/public_key.der"),
+        ('ID=linuxmint\nID_LIKE="ubuntu debian"\n', "/var/lib/shim-signed/mok/MOK.der"),
+        ('ID=arch\n', "distribution's NVIDIA guide"),
+    ])
+    def test_the_secure_boot_fix_names_this_distributions_key(self, tmp_path, release, key):
+        (tmp_path / "os-release").write_text(release)
+        assert key in installer.secure_boot_fix(installer.os_release(str(tmp_path / "os-release")))
+
+    def test_no_os_release_is_an_unknown_distribution(self, tmp_path):
+        assert installer.os_release(str(tmp_path / "missing")) == set()
+
+
+class TestCompiler:
+    def test_a_compiler_on_path_is_enough(self, monkeypatch):
+        monkeypatch.setattr(installer.shutil, "which", lambda name: "/usr/bin/g++" if name == "g++" else None)
+        assert installer.compiler_problem("Linux") is None
+
+    @pytest.mark.parametrize("system, hint", [
+        ("Linux", "build-essential"), ("Darwin", "xcode-select --install"), ("Windows", "Build Tools"),
+    ])
+    def test_no_compiler_is_refused_with_this_platforms_fix(self, monkeypatch, system, hint):
+        monkeypatch.setattr(installer.shutil, "which", lambda name: None)
+        monkeypatch.setattr(installer, "visual_studio_has_cpp", lambda: False)
+        assert hint in installer.compiler_problem(system)
+
+    def test_visual_studio_found_through_vswhere_is_enough(self, monkeypatch):
+        monkeypatch.setattr(installer.shutil, "which", lambda name: None)
+        monkeypatch.setattr(installer, "visual_studio_has_cpp", lambda: True)
+        assert installer.compiler_problem("Windows") is None
+
+    def test_install_stops_before_building_without_one(self, monkeypatch):
+        monkeypatch.setattr(installer, "choose_backend", lambda requested: "cpu")
+        monkeypatch.setattr(installer, "compiler_problem", lambda: "no compiler")
+        monkeypatch.setattr(installer.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
+        with pytest.raises(SystemExit, match="no compiler"):
+            installer.install([])
 
     def test_a_working_nvidia_driver_means_cuda(self, monkeypatch):
         monkeypatch.setattr(installer, "has_nvidia_gpu", lambda: True)

@@ -44,6 +44,10 @@ class Config:
     # CPU), "cuda" or "cpu". Environment: ATLAS_TORCH_DEVICE.
     TORCH_DEVICE = "auto"
     INDEX_PATH = os.path.join(DATA_DIR, "disk_ann_index")
+    # What indexes the vectors: "auto" (DiskANN where diskannpy is installed --
+    # Linux x86_64 and Windows x64 -- else exact numpy search), "diskann" or
+    # "exact". Environment: ATLAS_VECTOR_BACKEND.
+    VECTOR_BACKEND = "auto"
     DISTANCE_METRIC = "l2"
     VECTOR_DTYPE = np.float32
     EMBEDDING_DIMENSIONS = 128
@@ -188,8 +192,20 @@ def parse_torch_device(value) -> str:
     return text
 
 
+VECTOR_BACKENDS = ("auto", "diskann", "exact")
+
+
+def parse_vector_backend(value) -> str:
+    """One of VECTOR_BACKENDS; anything else is refused."""
+    text = str(value).strip().lower()
+    if text not in VECTOR_BACKENDS:
+        raise ValueError(f"ATLAS_VECTOR_BACKEND must be one of {', '.join(VECTOR_BACKENDS)}, got {value!r}")
+    return text
+
+
 Config.MODEL_GPU_LAYERS = parse_gpu_layers(os.environ.get("ATLAS_GPU_LAYERS", Config.MODEL_GPU_LAYERS))
 Config.TORCH_DEVICE = parse_torch_device(os.environ.get("ATLAS_TORCH_DEVICE", Config.TORCH_DEVICE))
+Config.VECTOR_BACKEND = parse_vector_backend(os.environ.get("ATLAS_VECTOR_BACKEND", Config.VECTOR_BACKEND))
 
 for _limit in (
     "MAX_INGESTION_STORAGE_BYTES",

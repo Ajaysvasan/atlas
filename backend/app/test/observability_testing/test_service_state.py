@@ -2,7 +2,6 @@
 
 import json
 import os
-import signal
 import stat
 import subprocess
 import sys
@@ -72,9 +71,10 @@ def test_a_held_lease_reads_as_running_and_its_files_are_private(run_dir):
         state = read_state(run_dir)
         assert state.running and not state.crashed
         assert state.mode == "start" and state.pid == os.getpid()
-        assert stat.S_IMODE(run_dir.stat().st_mode) == 0o700
-        for name in (LOCK_FILE, STATE_FILE):
-            assert stat.S_IMODE((run_dir / name).stat().st_mode) == 0o600
+        if sys.platform != "win32":  # Windows keeps only a read-only bit; the profile's ACL is what is private
+            assert stat.S_IMODE(run_dir.stat().st_mode) == 0o700
+            for name in (LOCK_FILE, STATE_FILE):
+                assert stat.S_IMODE((run_dir / name).stat().st_mode) == 0o600
 
 
 def test_a_second_service_is_refused_while_the_first_holds_the_lease(run_dir):
@@ -156,7 +156,7 @@ def test_another_process_is_seen_running_and_a_killed_one_as_crashed(run_dir):
         with pytest.raises(AlreadyRunning):
             ServiceLease("start", run_dir).acquire()
     finally:
-        holder.send_signal(signal.SIGKILL)
+        holder.kill()
         holder.wait(10)
     state = read_state(run_dir)
     assert not state.running and state.crashed and state.pid == holder.pid

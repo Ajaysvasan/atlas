@@ -1,7 +1,6 @@
 """The single-instance lock a running Atlas holds, and the state it publishes for monitors in other processes."""
 
 import dataclasses
-import fcntl
 import json
 import os
 import threading
@@ -12,6 +11,7 @@ from typing import Dict, List, NamedTuple
 
 from config import Config, get_logger
 from observability.telemetry import RequestRecord
+from portability import files as portable
 from storage.timestamps import utc_now
 
 logger = get_logger(__name__)
@@ -134,27 +134,15 @@ def _write_atomically(path: Path, payload: Dict[str, object]) -> None:
             json.dump(payload, handle, default=str)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        portable.replace(temporary, path)
     except BaseException:
         temporary.unlink(missing_ok=True)
         raise
 
 
 def _lock_held(lock: Path) -> bool:
-    """Whether some process holds the service lock. Opens read-only, so it never creates the file."""
-    try:
-        descriptor = os.open(lock, os.O_RDONLY)
-    except FileNotFoundError:
-        return False
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_SH | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return True
-    else:
-        fcntl.flock(descriptor, fcntl.LOCK_UN)
-        return False
-    finally:
-        os.close(descriptor)
+    """Whether some process holds the service lock. Never creates the file."""
+    return portable.held_elsewhere(lock)
 
 
 def read_state(directory: str | Path | None = None) -> ServiceState | None:
@@ -215,11 +203,9 @@ class ServiceLease:
         self.directory.mkdir(parents=True, exist_ok=True)
         os.chmod(self.directory, 0o700)
         descriptor = os.open(self.directory / LOCK_FILE, os.O_RDWR | os.O_CREAT, 0o600)
-        try:
-            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
+        if not portable.try_lock(descriptor):
             os.close(descriptor)
-            raise AlreadyRunning(read_state(self.directory)) from None
+            raise AlreadyRunning(read_state(self.directory))
         self.__descriptor = descriptor
         self.__started_at = utc_now()
         self.__write(running=True)
@@ -249,7 +235,7 @@ class ServiceLease:
             logger.warning("Could not record that the service stopped: %s", error)
         finally:
             descriptor, self.__descriptor = self.__descriptor, None
-            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            portable.unlock(descriptor)
             os.close(descriptor)
 
     def __write(self, running: bool) -> None:

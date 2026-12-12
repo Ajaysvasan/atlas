@@ -59,9 +59,25 @@ def _cgroup_headroom() -> Optional[int]:
         group = group.parent
 
 
+def _psutil_available() -> Optional[int]:
+    """macOS and Windows, which have no /proc."""
+    try:
+        import psutil
+
+        return int(psutil.virtual_memory().available)
+    except Exception:
+        return None
+
+
+def _system_available() -> Optional[int]:
+    """/proc/meminfo on Linux, psutil where there is no /proc."""
+    available = _meminfo_available()
+    return available if available is not None else _psutil_available()
+
+
 def available_memory() -> Optional[int]:
     """Bytes the system and this process's cgroup can still give, or None if unknown."""
-    known = [v for v in (_meminfo_available(), _cgroup_headroom()) if v is not None]
+    known = [v for v in (_system_available(), _cgroup_headroom()) if v is not None]
     return min(known) if known else None
 
 
@@ -103,6 +119,11 @@ def recent_index_bytes(capacity: int, dimensions: int, degree: int) -> int:
 
 def memory_index_bytes(count: int, dimensions: int, degree: int) -> int:
     return int(count * vector_bytes(dimensions, degree) * LOADED_FACTOR)
+
+
+def exact_index_bytes(count: int, dimensions: int) -> int:
+    """An exact index: the vectors and one squared norm each."""
+    return count * (dimensions * 4 + 4)
 
 
 def cache_node_bytes(dimensions: int, degree: int) -> int:

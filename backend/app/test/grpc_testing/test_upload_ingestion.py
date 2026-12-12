@@ -3,6 +3,7 @@
 import hashlib
 import json
 import stat
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -92,7 +93,8 @@ def test_an_ingested_file_is_kept_by_content_private_and_recorded(tmp_path, owne
     report = service(tmp_path, owners, FakeIngest(owners), refreshed).ingest(ALICE, [upload])
     kept = tmp_path / "corpus" / "uploads" / upload.sha256[:2] / f"{upload.sha256}.md"
     assert kept.read_bytes() == b"# heading\ntext"
-    assert stat.S_IMODE(kept.stat().st_mode) == 0o600
+    if sys.platform != "win32":  # no POSIX permission bits there
+        assert stat.S_IMODE(kept.stat().st_mode) == 0o600
     assert not upload.path.exists()
     outcome = report.files[0]
     assert (outcome.status, outcome.chunks, outcome.vectors, outcome.stored_bytes) == ("INGESTED", 4, 4, 2048)
