@@ -1,0 +1,20 @@
+# Text is stored with LF and checked out in the platform's form, except where a
+# tool needs one form everywhere.
+* text=auto
+
+# Run by sh/bash (including Git Bash and WSL on Windows), which reject CRLF.
+*.sh text eol=lf
+/backend/atlas/mvnw text eol=lf
+# Run by cmd.exe and PowerShell.
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Never touched.
+*.gguf binary
+*.npy binary
+*.db binary
+*.png binary
+*.jpg binary
+*.ico binary
+*.woff2 binary

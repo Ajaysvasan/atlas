@@ -72,7 +72,10 @@ def test_the_thinking_layer_is_checked_by_running_it(tmp_path, pg_down):
 
 
 def test_a_model_not_yet_loaded_is_not_initialized(tmp_path, pg_down):
-    pytest.importorskip("llama_cpp")
+    import importlib.machinery
+
+    if importlib.machinery.PathFinder.find_spec("llama_cpp") is None:
+        pytest.skip("llama-cpp-python is not installed")
     path = tmp_path / "model.gguf"
     path.write_bytes(b"x")
     results = by_name(check_all(Components(tmp_path, path)))

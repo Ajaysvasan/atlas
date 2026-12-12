@@ -113,7 +113,7 @@ def fetch_missing(directory: Path) -> list:
         data = document.text.encode("utf-8")
         path.write_bytes(data)
         fetched.append({
-            "file": str(path.relative_to(directory)), "source_url": document.url, "topic": topic,
+            "file": path.relative_to(directory).as_posix(), "source_url": document.url, "topic": topic,
             "subtopic": subtopic, "fetched_at": utc_now(), "sha256": hashlib.sha256(data).hexdigest(),
             "bytes": len(data), "origin": "curated_corpus",
         })

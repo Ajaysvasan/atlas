@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sys
 import threading
 import time
 
@@ -57,6 +58,7 @@ class TestStore:
         assert loaded.status == HIT
         assert np.array_equal(loaded.checkpoint.tokens, TOKENS)
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no POSIX permission bits")
     def test_files_are_private(self, store):
         row = save(store)
         mode = stat.S_IMODE(os.stat(store.directory / row.file_name).st_mode)

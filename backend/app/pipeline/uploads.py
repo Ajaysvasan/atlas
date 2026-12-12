@@ -188,7 +188,7 @@ class UploadIngestion:
         if ingested:
             record_provenance([
                 {"origin": ORIGIN, "document_id": o.document_id, "sha256": u.sha256,
-                 "file": str(placed[u.index][0].relative_to(self.__directory())), "stored_bytes": o.stored_bytes}
+                 "file": placed[u.index][0].relative_to(self.__directory()).as_posix(), "stored_bytes": o.stored_bytes}
                 for u in files for o in [outcomes[u.index]] if o.status == INGESTED
             ], self.__directory())
             try:

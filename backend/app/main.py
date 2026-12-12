@@ -123,8 +123,18 @@ def run_service(args) -> int:
         lease.release()
 
 
+def use_utf8_console() -> None:
+    """Windows writes a pipe in its ANSI code page, where an arrow or a dash in an answer would raise."""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None) -> int:
     """Main runner function."""
+    use_utf8_console()
     args = parse_arguments(argv)
 
     configure_logging(

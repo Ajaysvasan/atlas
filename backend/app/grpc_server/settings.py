@@ -69,7 +69,10 @@ class GrpcSettings:
     def from_environment(cls) -> "GrpcSettings":
         from dotenv import load_dotenv
 
+        from portability.secrets_file import load_secrets
+
         load_dotenv()
+        load_secrets()
         return cls(
             service_token=os.environ.get("ATLAS_GRPC_SERVICE_TOKEN", ""),
             bind=os.environ.get("ATLAS_GRPC_BIND", "127.0.0.1"),

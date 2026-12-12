@@ -1,0 +1,75 @@
+# Every supported platform, on every push and pull request.
+#
+# Python: the suite without the real model (no llama-cpp-python, no 2 GB model)
+# and without PostgreSQL (the live tests skip themselves). macOS and ARM Linux
+# run the exact vector backend, because diskannpy has no wheel there; the
+# DiskANN-specific tests skip themselves on those runners.
+# Java: Linux only, because its integration tests start PostgreSQL through
+# Testcontainers, which needs Docker (not available on the macOS and Windows runners).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: Python (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: backend/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/app/uv.lock
+      - name: Install from the lock
+        run: uv sync --all-extras --locked
+      - name: Tests
+        run: uv run --no-sync pytest test/ -m "not real_model" -q -rs
+
+  java:
+    name: Java (ubuntu-latest)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/atlas
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - name: Tests
+        run: ./mvnw -B test
+
+  frontend:
+    name: Frontend (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: frontend/web_frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/web_frontend/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build

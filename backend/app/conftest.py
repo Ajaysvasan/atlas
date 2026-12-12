@@ -20,6 +20,15 @@ except ImportError:
     pass
 
 
+def pytest_runtest_setup(item):
+    """`needs_diskann`: about DiskANN itself (its builder process, its index's calls), not about search."""
+    if item.get_closest_marker("needs_diskann") is not None:
+        from data_layer.vector_db_manager.vector_backend import diskann_available
+
+        if not diskann_available():
+            pytest.skip("diskannpy has no wheel for this platform")
+
+
 @pytest.fixture(scope="session")
 def _real_diskannpy():
     """The real diskannpy, imported once, whatever the data layer's tests have
@@ -28,6 +37,10 @@ def _real_diskannpy():
     import sys
     from unittest import mock
 
+    from data_layer.vector_db_manager.vector_backend import diskann_available
+
+    if not diskann_available():
+        pytest.skip("diskannpy has no wheel for this platform; test_exact_index.py covers the exact backend")
     current = sys.modules.get("diskannpy")
     if current is not None and not isinstance(current, mock.Mock):
         return current
@@ -126,6 +139,18 @@ def _chunk_store_per_test(_memory_database_dir, monkeypatch):
     test = uuid.uuid4().hex
     monkeypatch.setattr(Config, "DB_PATH", str(_memory_database_dir / f"chunks-{test}"))
     monkeypatch.setattr(Config, "INDEX_PATH", str(_memory_database_dir / f"index-{test}"))
+    # What this platform resolves to, whatever ATLAS_VECTOR_BACKEND the developer's shell sets.
+    monkeypatch.setattr(Config, "VECTOR_BACKEND", "auto")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_secrets_file(_memory_database_dir, monkeypatch):
+    """The developer's ~/.config/atlas/secrets.env holds the real service token and JWT key.
+
+    `GrpcSettings.from_environment()` reads it into os.environ; a test that wants
+    a secrets file writes one and points ATLAS_SECRETS_FILE at it.
+    """
+    monkeypatch.setenv("ATLAS_SECRETS_FILE", str(_memory_database_dir / "no-secrets.env"))
 
 
 class InMemoryVectorStore:

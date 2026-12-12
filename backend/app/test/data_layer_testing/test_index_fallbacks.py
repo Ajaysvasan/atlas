@@ -64,12 +64,21 @@ def builder_that_runs(code):
 
 class TestReadingMemory:
     def test_the_lower_of_the_system_and_the_cgroup_is_what_is_available(self, monkeypatch):
-        monkeypatch.setattr(memory_guard, "_meminfo_available", lambda: 8 << 30)
+        monkeypatch.setattr(memory_guard, "_system_available", lambda: 8 << 30)
         monkeypatch.setattr(memory_guard, "_cgroup_headroom", lambda: 1 << 30)
         assert memory_guard.available_memory() == 1 << 30
 
-    def test_unknown_memory_admits_on_the_budget_alone(self, monkeypatch):
+    def test_without_proc_meminfo_psutil_answers(self, monkeypatch):
+        """macOS and Windows have no /proc."""
         monkeypatch.setattr(memory_guard, "_meminfo_available", lambda: None)
+        monkeypatch.setattr(memory_guard, "_psutil_available", lambda: 3 << 30)
+        assert memory_guard._system_available() == 3 << 30
+
+    def test_psutil_reports_this_machine(self):
+        assert memory_guard._psutil_available() > 0
+
+    def test_unknown_memory_admits_on_the_budget_alone(self, monkeypatch):
+        monkeypatch.setattr(memory_guard, "_system_available", lambda: None)
         monkeypatch.setattr(memory_guard, "_cgroup_headroom", lambda: None)
         assert memory_guard.available_memory() is None
         assert memory_guard.can_hold(1 << 40)
@@ -152,6 +161,7 @@ class TestBuildingUnderPressure:
         outcome = IndexGenerations(root).build(stored.source())
         assert not outcome.built and "VECTOR_INDEX_RAM_MB" in outcome.reason
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="Windows has no signals; a killed process exits with a code")
     def test_a_builder_the_kernel_kills_is_survived(self, real_diskann, stored, root, monkeypatch):
         """SIGKILL is what the OOM killer sends; the application sees a failed build."""
         stored.add(points(50))
@@ -165,6 +175,7 @@ class TestBuildingUnderPressure:
         assert not [p for p in root.iterdir() if p.name.endswith(".building")]
         assert IndexGenerations(root).open(512 * MiB) is not None
 
+    @pytest.mark.needs_diskann
     def test_a_builder_that_raises_is_survived(self, stored, root, monkeypatch):
         monkeypatch.setattr(index_generations, "builder_command", builder_that_runs(
             "raise RuntimeError('diskann refused')"))
@@ -172,6 +183,7 @@ class TestBuildingUnderPressure:
         outcome = IndexGenerations(root).build(stored.source())
         assert not outcome.built and "diskann refused" in outcome.reason
 
+    @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="oom_score_adj is Linux's")
     def test_the_builder_volunteers_for_the_oom_killer(self):
         done = subprocess.run(
             [sys.executable, "-c",
@@ -182,6 +194,7 @@ class TestBuildingUnderPressure:
         )
         assert done.stdout.strip() == "1000"
 
+    @pytest.mark.needs_diskann
     def test_a_build_that_hangs_is_stopped(self, stored, root, monkeypatch):
         """diskannpy has hung before (a disk index searched with one thread)."""
         monkeypatch.setattr(index_generations, "SHORTEST_BUILD_WAIT", 1)
@@ -198,13 +211,18 @@ class TestBuildingUnderPressure:
         assert command[:3] == [sys.executable, "-m", "data_layer.vector_db_manager.index_build"]
 
     def test_a_second_build_while_one_runs_is_skipped(self, stored, root):
-        import fcntl
+        import os
+
+        from portability import files
 
         stored.add(points(50))
         root.mkdir()
-        with open(root / ".build.lock", "w") as held:
-            fcntl.flock(held, fcntl.LOCK_EX)
+        held = os.open(root / ".build.lock", os.O_RDWR | os.O_CREAT)
+        try:
+            files.lock(held)
             outcome = IndexGenerations(root).build(stored.source())
+        finally:
+            os.close(held)
         assert not outcome.built and "another build is running" in outcome.reason
 
     def test_fewer_than_two_vectors_build_nothing(self, stored, root):

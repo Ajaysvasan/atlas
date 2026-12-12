@@ -1,6 +1,5 @@
 """Built index generations on disk, and which one is in use."""
 
-import fcntl
 import json
 import os
 import re
@@ -19,10 +18,14 @@ from config import Config, get_logger
 from data_layer.datalayer_exceptions.datalayer_exceptions import IndexGenerationUnusable
 from data_layer.vector_db_manager import memory_guard
 from data_layer.vector_db_manager.memory_guard import GiB, MiB
+from data_layer.vector_db_manager.vector_backend import DISKANN, diskann_available, vector_backend
+from portability import files as portable
 
 logger = get_logger(__name__)
 
-MEMORY, DISK = "memory", "disk"
+MEMORY, DISK, EXACT = "memory", "disk", "exact"
+# Built by diskannpy, so only openable where it is installed.
+DISKANN_KINDS = (MEMORY, DISK)
 PREFIX = "ann"
 CURRENT = "CURRENT"
 MANIFEST = "manifest.json"
@@ -116,9 +119,16 @@ class IndexGenerations:
             return None
 
     def through(self) -> int:
-        """The highest label the current generation was built through; 0 without one."""
+        """The highest label the current generation was built through; 0 without one, or one this platform cannot open."""
         manifest = self.manifest(self.current())
-        return int(manifest["through"]) if manifest else 0
+        if not manifest or not self.openable(manifest):
+            return 0
+        return int(manifest["through"])
+
+    @staticmethod
+    def openable(manifest: dict) -> bool:
+        """A DiskANN generation needs diskannpy; an exact one opens anywhere."""
+        return manifest.get("kind") not in DISKANN_KINDS or diskann_available()
 
     def open(self, allowance: int) -> Optional[BuiltIndex]:
         """The current generation, else the one before it, within `allowance` bytes; None if neither."""
@@ -159,10 +169,23 @@ class IndexGenerations:
         if labels.dtype != uint32 or len(labels) != manifest["count"]:
             raise IndexGenerationUnusable(name, "its labels do not match its manifest")
 
-        import diskannpy
+        if not self.openable(manifest):
+            raise IndexGenerationUnusable(
+                name, "it was built by DiskANN, which is not installed on this platform; "
+                "the next index build replaces it"
+            )
 
         try:
-            if manifest["kind"] == MEMORY:
+            if manifest["kind"] == EXACT:
+                from data_layer.vector_db_manager.exact_index import ExactStaticIndex
+
+                need = int(manifest["files"][VECTORS] * memory_guard.LOADED_FACTOR)
+                self.__admit(name, need, allowance)
+                index = ExactStaticIndex(directory / VECTORS, Config.DISTANCE_METRIC)
+                nodes = None
+            elif manifest["kind"] == MEMORY:
+                import diskannpy
+
                 need = int(sum(manifest["files"][f] for f in MEMORY_FILES)
                            * memory_guard.LOADED_FACTOR)
                 self.__admit(name, need, allowance)
@@ -172,6 +195,8 @@ class IndexGenerations:
                 )
                 nodes = None
             else:
+                import diskannpy
+
                 need = sum(manifest["files"][f] for f in PQ_FILES) + PQ_OVERHEAD
                 self.__admit(name, need, allowance)
                 room = allowance - need
@@ -250,11 +275,12 @@ class IndexGenerations:
             written, through = self.__write_vectors(source, building)
             if written < 2:
                 return self.__skipped(f"only {written} stored vector(s) to build from")
-            reason = self.__run_builder(kind, pq_gb, build_gb, building, written)
-            if reason is not None:
-                return self.__skipped(reason)
-            for file in BUILD_ONLY:
-                (building / file).unlink(missing_ok=True)
+            if kind != EXACT:
+                reason = self.__run_builder(kind, pq_gb, build_gb, building, written)
+                if reason is not None:
+                    return self.__skipped(reason)
+                for file in BUILD_ONLY:
+                    (building / file).unlink(missing_ok=True)
             files = {f.name: f.stat().st_size for f in building.iterdir() if f.name != LABELS}
             manifest = {
                 "kind": kind, "count": written, "through": through,
@@ -265,7 +291,7 @@ class IndexGenerations:
             manifest["files"][LABELS] = (building / LABELS).stat().st_size
             self.__write_durably(building / MANIFEST, json.dumps(manifest, indent=1))
             for file in building.iterdir():
-                self.__fsync(file)
+                self.__fsync_file(file)
             os.rename(building, self.root / name)
             self.__write_durably(self.root / CURRENT, name)
             self.__sweep(keep={name, previous})
@@ -282,6 +308,12 @@ class IndexGenerations:
         )
         if allowance <= PQ_OVERHEAD:
             return f"VECTOR_INDEX_RAM_MB leaves {max(allowance, 0) // MiB} MB for a built index"
+        if vector_backend() != DISKANN:
+            need = int(memory_guard.exact_index_bytes(count, dims) * memory_guard.LOADED_FACTOR)
+            if need > allowance or not memory_guard.can_hold(need):
+                return (f"an exact index of {count} vectors needs {need // MiB} MB, more than "
+                        f"VECTOR_INDEX_RAM_MB or free memory allows")
+            return EXACT, 0.0, 0.0
         if memory_guard.memory_index_bytes(count, dims, degree) <= allowance and \
                 memory_guard.can_hold(memory_guard.memory_build_bytes(count, dims, degree)):
             return MEMORY, 0.0, 0.0
@@ -331,6 +363,7 @@ class IndexGenerations:
                 done = subprocess.run(
                     builder_command(spec), cwd=APP_ROOT, stdin=subprocess.DEVNULL,
                     stdout=out, stderr=out, timeout=allowed,
+                    creationflags=portable.background_creation_flags(),
                 )
             except subprocess.TimeoutExpired:
                 return f"the build did not finish within {allowed:.0f} s and was stopped"
@@ -352,16 +385,18 @@ class IndexGenerations:
 
     @contextmanager
     def __exclusive(self) -> Iterator[bool]:
-        with open(self.root / LOCK, "w") as handle:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
+        # Opened without truncating: Windows refuses to truncate a file another process has locked.
+        descriptor = os.open(self.root / LOCK, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            if not portable.try_lock(descriptor):
                 yield False
                 return
             try:
                 yield True
             finally:
-                fcntl.flock(handle, fcntl.LOCK_UN)
+                portable.unlock(descriptor)
+        finally:
+            os.close(descriptor)
 
     def __previous_of(self, name: Optional[str]) -> Optional[str]:
         manifest = self.manifest(name)
@@ -390,12 +425,13 @@ class IndexGenerations:
             out.write(text)
             out.flush()
             os.fsync(out.fileno())
-        os.replace(temporary, path)
-        self.__fsync(path.parent)
+        portable.replace(temporary, path)
+        portable.fsync_directory(path.parent)
 
     @staticmethod
-    def __fsync(path: Path) -> None:
-        descriptor = os.open(path, os.O_RDONLY)
+    def __fsync_file(path: Path) -> None:
+        # Windows' fsync (_commit) needs a descriptor opened for writing.
+        descriptor = os.open(path, os.O_RDWR if portable.WINDOWS else os.O_RDONLY)
         try:
             os.fsync(descriptor)
         finally:

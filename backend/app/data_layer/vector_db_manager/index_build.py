@@ -1,7 +1,6 @@
 """Builds one index generation: `python -m data_layer.vector_db_manager.index_build SPEC`."""
 
 import json
-import os
 import sys
 
 
@@ -13,10 +12,9 @@ def _yield_to_the_application() -> None:
             adjust.write("1000")
     except OSError:
         pass
-    try:
-        os.nice(10)
-    except OSError:
-        pass
+    from portability.files import lower_priority
+
+    lower_priority()
 
 
 def build(spec: dict) -> None:

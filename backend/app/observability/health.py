@@ -150,10 +150,11 @@ def check(facts: dict | None, absent: str = NOT_RUNNING) -> List[ComponentHealth
 
     def model(path, published):
         def probe():
-            import importlib.util
+            import importlib.machinery
 
             # find_spec, not import: a monitor need not load llama.cpp's library to know it is there.
-            if importlib.util.find_spec("llama_cpp") is None:
+            # PathFinder looks at what is installed, never at a stand-in already in sys.modules.
+            if importlib.machinery.PathFinder.find_spec("llama_cpp") is None:
                 return Health.NOT_CONFIGURED, "llama-cpp-python is not installed"
             name = Path(path).name
             if not Path(path).exists():
