@@ -23,6 +23,8 @@ public enum ErrorCode {
 	BACKEND_BUSY(HttpStatus.SERVICE_UNAVAILABLE, "Atlas is busy; try again shortly."),
 	BACKEND_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The Atlas pipeline is unavailable."),
 	BACKEND_TIMEOUT(HttpStatus.GATEWAY_TIMEOUT, "The Atlas pipeline did not answer in time."),
+	CODING_NOT_FOUND(HttpStatus.NOT_FOUND, "No such coding resource."),
+	CODING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Coding is not available on this Atlas server."),
 	INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred.");
 
 	private final HttpStatus status;

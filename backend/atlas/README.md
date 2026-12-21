@@ -32,10 +32,14 @@ Tests use JUnit 5, Testcontainers PostgreSQL and an in-process fake gRPC pipelin
 | `POST /ingest` | Bearer | Upload documents (multipart `files`), private to the uploader |
 | `GET /conversations` | Bearer | The caller's conversations, most recently active first, paged |
 | `GET /conversations/{id}/exchanges` | Bearer | One conversation's questions and answers, oldest first, paged |
+| `/coding/**` (37 routes) | Bearer | The Coding section: settings and model switching, write-only API keys, the local model download, granted folders, workspaces, files and search, coding conversations, async turns and their events, and changeset Apply/Discard/Undo. Each route relays one `CodingService` RPC |
 | `GET /actuator/health` | public | Whether the Java service is up |
 
 [`../BACKEND.md`](../BACKEND.md#rest-api) has the request and response bodies, every status
-code and the error format.
+code and the error format. [`../BACKEND.md#coding`](../BACKEND.md#coding) has the Coding routes, the
+RPC each one maps to, and its error codes. Java never calls a model provider: it validates each
+body against a per-route allowlist (identity fields such as `userId` are refused, because the
+caller is always the token's subject), and relays the request to Python.
 
 ## Running
 
@@ -72,12 +76,13 @@ It records its history in `atlas_flyway_history` and never runs `clean`.
 
 | Package | Contents |
 |---|---|
-| `controller/` | `AuthController` (register, login), `PipelineController` (query, ingest), `ConversationController` (listings) |
+| `controller/` | `AuthController` (register, login), `PipelineController` (query, ingest), `ConversationController` (listings), `CodingController` (`/coding/**`) |
 | `service/` | Business logic: `AuthService`, `QueryService`, `IngestService`, `ConversationService`, `UploadValidator` (type, size and content checks), and `QResponseHandler` (checks the pipeline's answer and builds the REST body) |
-| `grpc/` | `AtlasGrpcClient` (deadlines, service token), `GrpcChannelConfig` (plaintext, TLS or mTLS), `GrpcErrorTranslator` (gRPC status and `atlas-error-code` → `ApiException`) |
+| `grpc/` | `AtlasGrpcClient` (deadlines, service token), `CodingGrpcClient` (the `CodingService` stub on the same channel), `GrpcChannelConfig` (plaintext, TLS or mTLS), `GrpcErrorTranslator` (gRPC status and `atlas-error-code` → `ApiException`), `CodingErrorTranslator` (keeps the coding layer's specific code and safe message; a rejected provider key is never a 401) |
+| `coding/` | `ProtoMaps` (coding responses as lowerCamel JSON, every field present), `CodingBody` (per-route body allowlists) |
 | `security/` | `SecurityConfig`, `JwtTokenService` (HS256), `PasswordConfig` (Argon2id), `RateLimiter`, and the JSON 401/403 handlers |
-| `exception/` | `ErrorCode`, `ApiException`, and `GlobalExceptionHandler`, which gives every error one JSON shape |
-| `web/` | `RequestCorrelationFilter`: accepts or creates `X-Request-Id` and passes it on to Python |
+| `exception/` | `ErrorCode`, `ApiException`, `CodingApiException` (a coding code with its own HTTP status), and `GlobalExceptionHandler`, which gives every error one JSON shape |
+| `web/` | `RequestCorrelationFilter`: accepts or creates `X-Request-Id` and passes it on to Python; `CodingNoStoreFilter`: `Cache-Control: no-store` on every `/coding` response |
 | `dto/`, `entity/`, `repository/` | Request and response records, `UserAccount`, and `UserRepository` |
 | `config/` | `AtlasProperties` (typed, validated `atlas.*` settings) and the clock |
 
@@ -90,10 +95,17 @@ It records its history in `atlas_flyway_history` and never runs `clean`.
 - **Docker required:** Testcontainers starts a throwaway PostgreSQL, so the tests never touch
   the database in `../app/.env`.
 - **Fake pipeline:** an in-process fake gRPC pipeline (`support/FakePipeline`) stands in for
-  Python.
+  Python, and `support/FakeCodingService` stands in for its coding layer on the same in-process server.
 - **Coverage:** authentication, the query, ingest and conversation endpoints, the gRPC
   boundary (deadlines, error translation, the service token), JWTs, password hashing, rate
-  limits, upload rules and the migration.
+  limits, upload rules and the migration. For Coding (`CodingIntegrationTest`,
+  `CodingErrorTranslatorTest`):
+  - 401 without a token, and the caller taken from the JWT;
+  - identity and unknown fields refused before Python;
+  - field mapping, a malformed id answered like an unknown one, and write-only keys (absent from
+    responses and logs);
+  - error codes, messages and `Retry-After`, and internal failures kept generic;
+  - `no-store`, CORS for PUT and DELETE, the zip export, and 64-bit numbers.
 
 To test against the real pipeline, start both services and run the end-to-end driver:
 
@@ -101,4 +113,10 @@ To test against the real pipeline, start both services and run the end-to-end dr
 cd ../app && uv run --no-sync python scripts/backend_e2e.py --base-url http://localhost:8080
 ```
 
-It creates throwaway `e2e_*` users and one small private document.
+It creates throwaway `e2e_*` users and one small private document. The Coding section has its
+own driver, which needs no running services: it starts a throwaway PostgreSQL container, a
+coding-only Python server and this jar, and removes them afterwards.
+
+```bash
+./mvnw -o package -DskipTests && cd ../app && uv run --no-sync python scripts/coding_e2e.py --launch
+```

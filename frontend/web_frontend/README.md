@@ -55,9 +55,11 @@ still works and the app reports the API as unreachable.
 | `/workspace` | Ask a question to start a new conversation. The history rail lists past conversations from the server. |
 | `/workspace/:conversationId` | Continue a conversation. Its earlier questions and answers load from the server. |
 | `/documents` | Upload documents (PDF, DOCX, PPTX, XLSX, TXT, MD, HTML, JSON, CSV), with progress and per-file results |
+| `/coding` | Coding: choose a model (local download, or an API key), pick or create a workspace, and start a coding conversation |
+| `/coding/:conversationId` | Continue a coding conversation. Turns run asynchronously with live progress. The inspector holds proposed changes as diffs (Apply, Discard, Undo, labelled "not executed"), the file tree, search, consent and workspace actions. |
 | anything else | Not found |
 
-`/workspace` and `/documents` require sign-in. The header shows whether the API is reachable.
+`/workspace`, `/documents` and `/coding` require sign-in. The Coding page is loaded as its own chunk on first visit. The header shows whether the API is reachable.
 
 ## How it talks to the API
 
@@ -82,16 +84,35 @@ Auth and history are handled like this:
 - **Cached answer details:** each answer's status, timing, retry count and warnings aren't
   stored on the server, so they're cached per user in `localStorage`.
 
+Coding works like this:
+
+- **Client and store:** it has its own client, [`src/lib/coding.ts`](src/lib/coding.ts) (the
+  `/coding/**` routes, including PUT and DELETE), and its own store,
+  [`src/lib/codingStore.ts`](src/lib/codingStore.ts). Both are separate from the thinking
+  conversations. The server holds all coding state, and the browser persists none of it.
+- **API keys:** a key is typed into a password field and sent once, in the body of
+  `PUT /coding/providers/{p}/credential`. The field is cleared straight away. A key is never
+  stored in `localStorage` or `sessionStorage`, and never put in a URL. The server never sends
+  it back.
+- **Turns:** a turn is submitted with a client request id, kept for retries so a retry can't
+  start a second run, along with the workspace revision and model version it was written
+  against. Its events are then polled by sequence, with back-off (600 ms rising to 2.5 s),
+  until the run ends.
+- **Consent:** a hosted provider needs this workspace's consent before Send is enabled.
+- **Anthropic fallback:** when the chosen Anthropic model has the server-side refusal fallback,
+  Settings says so.
+
 ## Layout
 
 ```text
 src/
   main.tsx, router.tsx        entry and routes
-  lib/                        api client, auth, conversation store, motion helpers, formatting
+  lib/                        api client, auth, conversation store, coding client + store, motion helpers, formatting
   components/                 header and menu, app shell, voyage route, sea chart, answer renderer, ...
-  pages/                      Landing, Auth, Workspace, Documents, NotFound
+  components/coding/          Coding setup + model switcher, inspector (diff review, files, search, workspace)
+  pages/                      Landing, Auth, Workspace, Documents, Coding, NotFound
   styles/index.css            design tokens and Tailwind theme
-test/                         Vitest suites (api client, conversation store, routing, components)
+test/                         Vitest suites (api client, conversation store, routing, components, coding client/store/page)
 ```
 
 ## Design

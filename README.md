@@ -19,6 +19,10 @@ conversations, and everything runs on your machine:
   local model, Qwen2.5-3B-Instruct (GGUF, run by llama.cpp).
 - **Multi-user web app.** Accounts, private uploads and per-user conversation history are
   served through a REST API and a React frontend.
+- **Coding.** A repository-aware coding assistant: it reads and searches a workspace and proposes
+  edits as diffs, and you apply, discard or undo each one. It runs on a local Qwen2.5-Coder 3B
+  model (downloaded only when you ask) or on your own Anthropic, OpenAI or Gemini key. It never
+  runs code or shell commands.
 
 ## Architecture
 
@@ -29,9 +33,9 @@ Browser ──REST/JSON──▶ Java Spring Boot API ──gRPC──▶ Python
 
 | Part | Role |
 |---|---|
-| **Web frontend** | Sign up, sign in, ask questions, browse conversation history, upload documents. It talks only to the Java API. |
+| **Web frontend** | Sign up, sign in, ask questions, browse conversation history, upload documents, and the Coding section. It talks only to the Java API. |
 | **Java API** | The public REST API and the security boundary: accounts, Argon2id passwords, JWTs, request validation, uploads, and HTTP error mapping. |
-| **Python pipeline** | All the intelligence: decomposition, memory, retrieval, thinking, generation and ingestion. It is also usable on its own through a CLI. |
+| **Python pipeline** | All the intelligence: decomposition, memory, retrieval, thinking, generation and ingestion, plus the coding layer (`backend/app/coding_layer/`), which is the only part that talks to model providers. It is also usable on its own through a CLI. |
 | **Contract** | [`backend/proto/atlas/v1/atlas_service.proto`](backend/proto/atlas/v1/atlas_service.proto). The two backends share a service token, so Python only trusts calls from the Java API. |
 
 ## Documentation
@@ -241,6 +245,19 @@ Stop the pipeline with Ctrl+C. On Windows, Ctrl+Break also works.
 Open <http://localhost:5173>, create an account, upload documents on the Documents page, and
 ask questions in the Workspace.
 
+For **Coding**, open the Coding page and choose a model in its settings:
+- **Local** downloads the 2.1 GB model after you confirm it, and verifies it.
+- **API key** stores your key encrypted, on the server only.
+
+To work on folders already on your machine, grant a projects folder once from a terminal. The
+user id is shown in Coding settings:
+
+```bash
+cd backend/app && uv run --no-sync python scripts/coding_grant_root.py --user <user id> /path/to/projects
+```
+
+Standalone workspaces need no grant. See [`backend/BACKEND.md`](backend/BACKEND.md#coding).
+
 The Python pipeline also works without the web stack, through its CLI:
 
 ```bash
@@ -265,6 +282,10 @@ There are also opt-in suites:
 - `backend/app/test/live_testing`: real PostgreSQL.
 - `-m real_model`: the real model.
 - `backend/app/scripts/backend_e2e.py`: drives the full running stack.
+- `backend/app/scripts/coding_e2e.py --launch`: the Coding section end to end through Java and
+  Python, in a throwaway stack (Docker or Podman). It is offline and needs no keys. Add
+  `--live local gemini` to check the real local model (a 2.1 GB download) and a real provider
+  (one short billed turn with your key).
 
 These suites write throwaway data. See each component's README for details.
 
@@ -275,6 +296,7 @@ These suites write throwaway data. See each component's README for details.
 | The frontend shows the API as unreachable | The Java API isn't running, or `VITE_API_BASE_URL` points to the wrong port. Restart `npm run dev` after editing `.env`. |
 | Queries fail with `BACKEND_UNAVAILABLE` | The pipeline isn't running yet, or the two backends have different `ATLAS_GRPC_SERVICE_TOKEN` values. A token exported in one terminal wins over the secrets file: unset it, or export the same value in both, and restart both. |
 | The Java API can't start: port 8080 in use | Another service holds port 8080. Run it with `ATLAS_HTTP_PORT=8081 ./mvnw spring-boot:run` and set `VITE_API_BASE_URL=http://localhost:8081`. |
+| Coding says `CODING_UNAVAILABLE` | The coding layer failed to start inside `main.py serve`; the pipeline log says why, after "Coding is unavailable". Thinking keeps working. |
 | Browser CORS errors | The frontend isn't on `http://localhost:5173` or `:3000`. Add its address to `ATLAS_ALLOWED_ORIGINS`. |
 | `No module named 'llama_cpp'` | `uv sync` removed it. Reinstall it with `uv run --no-sync python download_models/install_llama_cpp.py`, and use `uv run --no-sync` from then on. |
 | `status` says `no GPU offload` | llama-cpp-python is a CPU build, or the GPU isn't visible. Check `nvidia-smi`, then rerun the installer. See [Using an NVIDIA GPU](#using-an-nvidia-gpu-optional). |

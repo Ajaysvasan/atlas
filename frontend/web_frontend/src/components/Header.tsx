@@ -20,6 +20,7 @@ const PUBLIC_NAV: NavItem[] = [
 const APP_NAV: NavItem[] = [
   { to: "/workspace", en: "Workspace", ja: "会話" },
   { to: "/documents", en: "Documents", ja: "資料" },
+  { to: "/coding", en: "Coding", ja: "コード" },
 ];
 
 export function Wordmark() {

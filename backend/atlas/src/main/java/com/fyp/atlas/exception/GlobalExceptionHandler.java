@@ -34,6 +34,20 @@ public class GlobalExceptionHandler {
 		this.errors = errors;
 	}
 
+	@ExceptionHandler(CodingApiException.class)
+	ResponseEntity<ApiError> coding(CodingApiException error, HttpServletRequest request) {
+		if (error.httpStatus().is5xxServerError()) {
+			log.warn("{}: {}", error.publicCode(), error.getMessage());
+		}
+		ResponseEntity.BodyBuilder builder = ResponseEntity.status(error.httpStatus())
+			.contentType(org.springframework.http.MediaType.APPLICATION_JSON);
+		if (error.retryAfter() != null) {
+			builder.header(HttpHeaders.RETRY_AFTER, Long.toString(Math.max(1, error.retryAfter().toSeconds())));
+		}
+		return builder.body(ApiError.of(error.httpStatus(), error.publicCode(), error.getMessage(),
+				request.getRequestURI(), com.fyp.atlas.web.RequestCorrelation.of(request)));
+	}
+
 	@ExceptionHandler(ApiException.class)
 	ResponseEntity<ApiError> api(ApiException error, HttpServletRequest request) {
 		if (error.code().status().is5xxServerError()) {

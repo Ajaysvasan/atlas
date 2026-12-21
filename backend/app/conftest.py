@@ -95,6 +95,12 @@ def _no_real_model_by_default(_memory_database_dir, monkeypatch):
     monkeypatch.setattr(Config, "INFERENCE_CACHE_DIR", _memory_database_dir / f"kv-{test}")
     monkeypatch.setattr(Config, "CORPUS_DIR", _memory_database_dir / f"corpus-{test}")
     monkeypatch.setattr(Config, "RUN_DIR", _memory_database_dir / f"run-{test}")
+    monkeypatch.setattr(Config, "CODING_DIR", _memory_database_dir / f"coding-{test}")
+    monkeypatch.setattr(Config, "CODING_MODELS_DIR", _memory_database_dir / f"coding-models-{test}")
+    monkeypatch.setenv("ATLAS_CODING_KEY_FILE", str(_memory_database_dir / f"coding-key-{test}" / "coding.key"))
+    # These would override the Config redirects above, so a developer's own values never reach a test.
+    monkeypatch.delenv("ATLAS_CODING_DIR", raising=False)
+    monkeypatch.delenv("ATLAS_CODING_MODELS_DIR", raising=False)
     absent = SharedModel(ModelSpec(_memory_database_dir / "absent-model.gguf"))
     runtime.install_runtime(runtime.InferenceRuntime(absent))
     yield

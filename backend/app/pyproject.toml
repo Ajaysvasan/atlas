@@ -55,6 +55,16 @@ dependencies = [
     # protobuf 7.36 matches the Java side's protobuf-java 4.36.
     "grpcio==1.84.1",
     "protobuf==7.36.2",
+
+    # --- Coding layer (coding_layer/) -----------------------------------------
+    # The hosted coding providers, through each one's official SDK. Calls are
+    # made only from coding_layer/providers.py, with SDK retries off.
+    "anthropic==2.23.0",
+    "openai==3.74.1",
+    "google-genai==3.12.0",
+    # Saved provider keys are sealed with AES-GCM (coding_layer/secrets.py).
+    # Already present through other packages; pinned here because it is used directly.
+    "cryptography==50.0.1",
 ]
 
 [project.optional-dependencies]

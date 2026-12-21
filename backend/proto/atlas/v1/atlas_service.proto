@@ -215,3 +215,583 @@ message ListExchangesResponse {
   repeated ExchangeRecord exchanges = 4;
   string next_cursor = 5;
 }
+
+// ===========================================================================
+// Coding
+//
+// A separate service on the same authenticated server. It shares nothing with
+// the thinking pipeline: its own conversations, history, workspaces, model
+// selection and credentials, kept by app/coding_layer. Every request carries a
+// CodingCaller whose user_id Java takes from the verified JWT; Python checks
+// ownership again on every resource, and another user's resource is NOT_FOUND
+// exactly as an unknown one is. Failures use the same atlas-error-code
+// trailer: CODING_NOT_FOUND, CODING_CONFLICT, CODING_STALE, CODING_INVALID,
+// CODING_BUSY, CODING_SETUP_REQUIRED, CONSENT_REQUIRED, PROVIDER_AUTH,
+// PROVIDER_ENTITLEMENT, PROVIDER_RATE_LIMIT, PROVIDER_TIMEOUT,
+// PROVIDER_NETWORK, PROVIDER_MODEL, PROVIDER_ERROR, CONTEXT_TOO_LARGE,
+// MODEL_UNAVAILABLE, INSUFFICIENT_STORAGE, ROOT_UNAVAILABLE, PAYLOAD_TOO_LARGE,
+// INTERNAL. Timestamps are RFC 3339 UTC strings.
+
+service CodingService {
+  // Setup and model selection
+  rpc GetSettings(CodingCaller) returns (CodingSettings);
+  rpc ListModels(ListCodingModelsRequest) returns (ListCodingModelsResponse);
+  rpc SetActiveProfile(SetActiveProfileRequest) returns (CodingSettings);
+  rpc PutCredential(PutCredentialRequest) returns (CredentialStatus);
+  rpc DeleteCredential(ProviderRequest) returns (CredentialStatus);
+  rpc TestConnection(TestConnectionRequest) returns (TestConnectionResponse);
+
+  // The local model: recommendation for this machine and its download
+  rpc GetLocalRecommendation(CodingCaller) returns (LocalRecommendation);
+  rpc StartDownload(StartDownloadRequest) returns (DownloadStatus);
+  rpc GetDownload(DownloadRequest) returns (DownloadStatus);
+  rpc CancelDownload(DownloadRequest) returns (DownloadStatus);
+  rpc RetryDownload(DownloadRequest) returns (DownloadStatus);
+
+  // Approved project roots and workspaces
+  rpc ListRoots(CodingCaller) returns (ListRootsResponse);
+  rpc ListRootEntries(ListRootEntriesRequest) returns (ListRootEntriesResponse);
+  rpc ListWorkspaces(PageRequest) returns (ListWorkspacesResponse);
+  rpc CreateWorkspace(CreateWorkspaceRequest) returns (Workspace);
+  rpc GetWorkspace(WorkspaceRequest) returns (Workspace);
+  rpc PromoteWorkspace(PromoteWorkspaceRequest) returns (Workspace);
+  rpc RefreshWorkspace(WorkspaceRequest) returns (Workspace);
+  rpc CloseWorkspace(WorkspaceRequest) returns (Workspace);
+  rpc ExportWorkspace(WorkspaceRequest) returns (ExportResponse);
+  rpc SetConsent(SetConsentRequest) returns (Workspace);
+
+  // Files, read-only
+  rpc GetTree(GetTreeRequest) returns (GetTreeResponse);
+  rpc GetFile(GetFileRequest) returns (FileContent);
+  rpc SearchFiles(SearchFilesRequest) returns (SearchFilesResponse);
+
+  // Coding conversations
+  rpc ListSessions(ListSessionsRequest) returns (ListSessionsResponse);
+  rpc CreateSession(CreateSessionRequest) returns (CodingSession);
+  rpc GetSession(SessionRequest) returns (CodingSession);
+  rpc ListHistory(ListHistoryRequest) returns (ListHistoryResponse);
+  rpc CreateSnapshot(CreateSnapshotRequest) returns (SnapshotRecord);
+
+  // Turns: accepted at once, then observed through events
+  rpc SubmitTurn(SubmitTurnRequest) returns (RunStatus);
+  rpc GetRun(RunRequest) returns (RunStatus);
+  rpc ListRunEvents(ListRunEventsRequest) returns (ListRunEventsResponse);
+  rpc CancelRun(RunRequest) returns (RunStatus);
+
+  // Review of staged edits
+  rpc GetChangeset(ChangesetRequest) returns (Changeset);
+  rpc ApplyChangeset(ChangesetActionRequest) returns (Changeset);
+  rpc DiscardChangeset(ChangesetActionRequest) returns (Changeset);
+  rpc UndoChangeset(ChangesetActionRequest) returns (Changeset);
+}
+
+message CodingCaller {
+  string request_id = 1;
+  string user_id = 2;                 // the JWT subject; never from the browser
+}
+
+message PageRequest {
+  CodingCaller caller = 1;
+  int32 limit = 2;                    // 0 = 50, at most 200
+  string cursor = 3;
+}
+
+// ---------------------------------------------------------------- settings
+
+message ProviderProfile {
+  string provider = 1;                // local, anthropic, openai, gemini, scripted
+  string display_name = 2;
+  string credential_state = 3;        // none, saved, session, verified, unavailable, not_needed
+  string model_id = 4;                // the model chosen for this provider
+  string last_verified_at = 5;
+  string last_error_code = 6;
+  bool ready = 7;                     // usable for generation right now
+  string state = 8;                   // local: absent, installed, loading, ready, failed
+  string detail = 9;                  // safe, human-readable
+  string session_expires_at = 10;     // session-only credentials
+}
+
+message ActiveProfile {
+  string provider = 1;                // empty: nothing selected yet
+  string model_id = 2;
+  int64 version = 3;                  // bumped by every switch; compared on submit
+  bool ready = 4;
+  string label = 5;
+}
+
+message CodingSettings {
+  ActiveProfile active = 1;
+  repeated ProviderProfile providers = 2;
+  bool secure_storage = 3;            // false: only session-only keys can be saved
+  string storage_description = 4;
+  string user_id = 5;                 // echoed for the root-grant command
+  bool hosted_enabled = 6;
+}
+
+message ListCodingModelsRequest {
+  CodingCaller caller = 1;
+  string provider = 2;
+}
+
+message CodingModel {
+  string model_id = 1;
+  string display_name = 2;
+  int64 context_tokens = 3;           // 0 when the provider does not say
+  int64 output_tokens = 4;
+  bool recommended = 5;
+}
+
+message ListCodingModelsResponse {
+  string provider = 1;
+  repeated CodingModel models = 2;
+  string note = 3;
+}
+
+message SetActiveProfileRequest {
+  CodingCaller caller = 1;
+  string provider = 2;
+  string model_id = 3;
+  int64 expected_version = 4;
+}
+
+message PutCredentialRequest {
+  CodingCaller caller = 1;
+  string provider = 2;
+  string api_key = 3;                 // write-only: never returned, logged or stored in clear
+  bool session_only = 4;
+  string model_id = 5;
+}
+
+message ProviderRequest {
+  CodingCaller caller = 1;
+  string provider = 2;
+}
+
+message CredentialStatus {
+  string provider = 1;
+  string credential_state = 2;
+  string session_expires_at = 3;
+  int32 runs_stopped = 4;             // runs that lost their credential
+}
+
+message TestConnectionRequest {
+  CodingCaller caller = 1;
+  string provider = 2;
+  string model_id = 3;
+}
+
+message TestConnectionResponse {
+  bool ok = 1;
+  string category = 2;                // ok, auth, entitlement, rate_limit, timeout, network, model, provider
+  string message = 3;
+  bool billable = 4;                  // the check cost money (never true for the built-in checks)
+  int64 context_tokens = 5;
+  int64 output_tokens = 6;
+}
+
+// ---------------------------------------------------------------- local model
+
+message HardwareFact {
+  string name = 1;
+  string value = 2;
+  bool measured = 3;                  // false: an estimate
+}
+
+message LocalRecommendation {
+  string model_key = 1;
+  string display_name = 2;
+  string repository = 3;
+  string revision = 4;
+  string filename = 5;
+  int64 size_bytes = 6;
+  string sha256 = 7;
+  string license = 8;
+  string license_url = 9;
+  int32 context_tokens = 10;
+  int32 max_output_tokens = 11;
+  string placement = 12;              // where it would run now: GPU or CPU
+  string destination = 13;            // described, not a raw path
+  string state = 14;                  // absent, partial, installed, loading, ready, failed
+  bool fits = 15;
+  repeated HardwareFact hardware = 16;
+  repeated string reasons = 17;
+  repeated string warnings = 18;
+  int64 free_disk_bytes = 19;
+  string active_download_id = 20;
+}
+
+message StartDownloadRequest {
+  CodingCaller caller = 1;
+  string model_key = 2;
+  string client_request_id = 3;
+}
+
+message DownloadRequest {
+  CodingCaller caller = 1;
+  string download_id = 2;
+}
+
+message DownloadStatus {
+  string download_id = 1;
+  string model_key = 2;
+  string state = 3;                   // queued, checking, downloading, verifying, installed, failed, cancelled
+  int64 bytes_done = 4;
+  int64 bytes_total = 5;
+  string error_code = 6;
+  string message = 7;
+  string started_at = 8;
+  string finished_at = 9;
+  bool resumed = 10;
+}
+
+// ---------------------------------------------------------------- workspaces
+
+message Root {
+  string root_id = 1;
+  string display_name = 2;
+  string location = 3;                // where the folder lives, described for the user
+  bool available = 4;
+  string granted_at = 5;
+}
+
+message ListRootsResponse {
+  repeated Root roots = 1;
+  string grant_command = 2;           // the local command that adds one
+}
+
+message ListRootEntriesRequest {
+  CodingCaller caller = 1;
+  string root_id = 2;
+  string path = 3;                    // relative to the root
+}
+
+message RootEntry {
+  string name = 1;
+  string path = 2;
+  bool is_workspace = 3;              // holds .atlas_coding/workspace.json
+  bool has_git = 4;
+}
+
+message ListRootEntriesResponse {
+  string root_id = 1;
+  string path = 2;
+  repeated RootEntry entries = 3;
+  bool truncated = 4;
+}
+
+message Workspace {
+  string workspace_id = 1;
+  string kind = 2;                    // standalone, project
+  string state = 3;                   // virtual, materialized, missing, closed, promoting
+  string display_name = 4;
+  string location = 5;                // described: "Atlas storage" or root name + relative path
+  string root_id = 6;
+  string relative_path = 7;
+  int64 revision = 8;
+  string git_branch = 9;
+  string git_head = 10;
+  bool git_detached = 11;
+  bool has_git = 12;
+  string created_at = 13;
+  string last_opened_at = 14;
+  repeated string consents = 15;      // providers allowed to receive this workspace's context
+  int32 pending_proposals = 16;
+  repeated string warnings = 17;
+  int32 session_count = 18;
+}
+
+message ListWorkspacesResponse {
+  repeated Workspace workspaces = 1;
+  string next_cursor = 2;
+}
+
+message CreateWorkspaceRequest {
+  CodingCaller caller = 1;
+  string kind = 2;                    // standalone, existing, new
+  string root_id = 3;
+  string path = 4;                    // existing: the folder; new: the parent
+  string name = 5;                    // new: the folder name; any: display name
+  string client_request_id = 6;
+}
+
+message WorkspaceRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  bool confirm = 3;
+}
+
+message PromoteWorkspaceRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string root_id = 3;
+  string path = 4;                    // parent folder, relative to the root
+  string name = 5;                    // new folder name
+  int64 expected_revision = 6;
+}
+
+message ExportResponse {
+  string filename = 1;
+  bytes data = 2;                     // a zip of permitted files
+  int32 files = 3;
+  repeated string skipped = 4;
+}
+
+message SetConsentRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string provider = 3;
+  bool granted = 4;
+}
+
+// ---------------------------------------------------------------- files
+
+message GetTreeRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string path = 3;
+  string cursor = 4;
+  int32 limit = 5;
+}
+
+message TreeEntry {
+  string name = 1;
+  string path = 2;
+  bool is_dir = 3;
+  int64 size_bytes = 4;
+  bool excluded = 5;
+}
+
+message GetTreeResponse {
+  string path = 1;
+  repeated TreeEntry entries = 2;
+  string next_cursor = 3;
+}
+
+message GetFileRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string path = 3;
+  string session_id = 4;              // set: show this session's pending version, labelled
+  string changeset_id = 5;
+}
+
+message FileContent {
+  string path = 1;
+  string content = 2;
+  string sha256 = 3;
+  int64 size_bytes = 4;
+  bool truncated = 5;
+  bool binary = 6;
+  bool pending = 7;                   // the staged version, not what is on disk
+  string language = 8;
+}
+
+message SearchFilesRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string query = 3;
+  int32 limit = 4;
+}
+
+message SearchHit {
+  string path = 1;
+  int32 line = 2;
+  string text = 3;
+}
+
+message SearchFilesResponse {
+  repeated SearchHit hits = 1;
+  bool truncated = 2;
+  string engine = 3;                  // ripgrep or builtin
+}
+
+// ---------------------------------------------------------------- sessions
+
+message CodingSession {
+  string session_id = 1;
+  string workspace_id = 2;
+  string title = 3;
+  string status = 4;
+  string created_at = 5;
+  string updated_at = 6;
+  string active_run_id = 7;
+  string pending_changeset_id = 8;
+  string current_work = 9;            // current_work.md, bounded
+}
+
+message ListSessionsRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;            // empty: every workspace, most recent first
+  int32 limit = 3;
+  string cursor = 4;
+}
+
+message ListSessionsResponse {
+  repeated CodingSession sessions = 1;
+  string next_cursor = 2;
+}
+
+message CreateSessionRequest {
+  CodingCaller caller = 1;
+  string workspace_id = 2;
+  string title = 3;
+  string client_request_id = 4;
+}
+
+message SessionRequest {
+  CodingCaller caller = 1;
+  string session_id = 2;
+}
+
+message ResponseSegment {
+  string kind = 1;                    // prose, code
+  string text = 2;                    // prose only
+  string artifact_id = 3;             // code: stored apart from the history row
+  string language = 4;
+  string code = 5;                    // code, filled for an authorized replay
+}
+
+message HistoryItem {
+  string history_id = 1;
+  string request = 2;
+  string response = 3;                // assistant prose only
+  repeated ResponseSegment segments = 4;
+  string status = 5;                  // accepted, running, completed, proposed, applied, discarded, failed, cancelled, interrupted
+  string created_at = 6;
+  string completed_at = 7;
+  string provider = 8;
+  string model_id = 9;
+  string run_id = 10;
+  string changeset_id = 11;
+  string error_code = 12;
+  repeated string files = 13;         // relative paths it read or changed
+}
+
+message ListHistoryRequest {
+  CodingCaller caller = 1;
+  string session_id = 2;
+  int32 limit = 3;
+  string cursor = 4;
+}
+
+message ListHistoryResponse {
+  repeated HistoryItem items = 1;
+  string next_cursor = 2;
+}
+
+message CreateSnapshotRequest {
+  CodingCaller caller = 1;
+  string session_id = 2;
+  string label = 3;
+}
+
+message SnapshotRecord {
+  string snapshot_id = 1;
+  string session_id = 2;
+  string label = 3;
+  string created_at = 4;
+  string summary = 5;
+}
+
+// ---------------------------------------------------------------- runs
+
+message SubmitTurnRequest {
+  CodingCaller caller = 1;
+  string session_id = 2;
+  string client_request_id = 3;       // deduplicates retries per owner
+  string task = 4;
+  repeated string attachment_refs = 5; // relative paths the user pointed at
+  int64 expected_workspace_revision = 6;
+  int64 expected_profile_version = 7;
+}
+
+message RunStatus {
+  string run_id = 1;
+  string session_id = 2;
+  string status = 3;                  // QUEUED, RETRIEVING, GENERATING, PROPOSED, COMPLETED, FAILED, CANCELLED, INTERRUPTED
+  string provider = 4;
+  string model_id = 5;
+  int64 profile_version = 6;
+  string correlation_id = 7;
+  string history_id = 8;
+  string changeset_id = 9;
+  string error_code = 10;
+  string message = 11;
+  string created_at = 12;
+  string finished_at = 13;
+  bool cancel_requested = 14;
+  int64 last_sequence = 15;
+  bool deduplicated = 16;
+}
+
+message RunRequest {
+  CodingCaller caller = 1;
+  string run_id = 2;
+}
+
+message RunEvent {
+  int64 sequence = 1;
+  string run_id = 2;
+  string type = 3;                    // status, activity, text, proposal, final, error
+  string created_at = 4;
+  string text = 5;                    // safe text: never reasoning, secrets or raw payloads
+  string status = 6;
+  repeated string paths = 7;
+  bool terminal = 8;
+}
+
+message ListRunEventsRequest {
+  CodingCaller caller = 1;
+  string run_id = 2;
+  int64 after_sequence = 3;
+  int32 limit = 4;
+}
+
+message ListRunEventsResponse {
+  repeated RunEvent events = 1;
+  RunStatus run = 2;
+  bool terminal = 3;
+  bool cursor_expired = 4;            // older events were pruned; rebuild from run status
+}
+
+// ---------------------------------------------------------------- review
+
+message FileChange {
+  string path = 1;
+  string operation = 2;               // create, modify, delete, rename
+  string new_path = 3;
+  int32 additions = 4;
+  int32 deletions = 5;
+  string diff = 6;                    // unified diff from the real preimage
+  string before_sha256 = 7;
+  string after_sha256 = 8;
+  string state = 9;                   // pending, applied, discarded, conflict, undone
+  repeated string warnings = 10;
+}
+
+message Changeset {
+  string changeset_id = 1;
+  string session_id = 2;
+  string workspace_id = 3;
+  int32 revision = 4;                 // a revision supersedes the review before it
+  string state = 5;                   // pending, applied, discarded, conflict, partially_applied, undone, superseded
+  string summary = 6;
+  repeated FileChange files = 7;
+  repeated string warnings = 8;
+  string created_at = 9;
+  string updated_at = 10;
+  bool executed = 11;                 // always false: Atlas never runs proposed code
+  bool can_undo = 12;
+  repeated string conflicts = 13;
+}
+
+message ChangesetRequest {
+  CodingCaller caller = 1;
+  string changeset_id = 2;
+}
+
+message ChangesetActionRequest {
+  CodingCaller caller = 1;
+  string changeset_id = 2;
+  int32 revision = 3;                 // the reviewed revision; anything else is stale
+}

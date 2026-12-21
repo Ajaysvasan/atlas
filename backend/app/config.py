@@ -116,6 +116,12 @@ class Config:
     # publishes its state for `main.py status` in another process.
     RUN_DIR = Path(DATA_DIR) / "run"
 
+    # The coding layer's own state (coding_layer/): its database, standalone
+    # workspaces and private session files. Never shared with thinking memory.
+    CODING_DIR = Path(DATA_DIR) / "coding"
+    # Verified local coding model weights, outside every project and workspace.
+    CODING_MODELS_DIR = ABS_PATH / "models" / "coding_model"
+
     THINKING_MAX_WORKERS = 2
     THINKING_MAX_JOB_RETRIES = 1
     THINKING_MAX_RUNTIME_RETRIES = 1

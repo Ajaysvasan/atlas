@@ -276,3 +276,1678 @@ class AtlasService:
             timeout,
             metadata,
             _registered_method=True)
+
+
+class CodingServiceStub:
+    """===========================================================================
+    Coding
+
+    A separate service on the same authenticated server. It shares nothing with
+    the thinking pipeline: its own conversations, history, workspaces, model
+    selection and credentials, kept by app/coding_layer. Every request carries a
+    CodingCaller whose user_id Java takes from the verified JWT; Python checks
+    ownership again on every resource, and another user's resource is NOT_FOUND
+    exactly as an unknown one is. Failures use the same atlas-error-code
+    trailer: CODING_NOT_FOUND, CODING_CONFLICT, CODING_STALE, CODING_INVALID,
+    CODING_BUSY, CODING_SETUP_REQUIRED, CONSENT_REQUIRED, PROVIDER_AUTH,
+    PROVIDER_ENTITLEMENT, PROVIDER_RATE_LIMIT, PROVIDER_TIMEOUT,
+    PROVIDER_NETWORK, PROVIDER_MODEL, PROVIDER_ERROR, CONTEXT_TOO_LARGE,
+    MODEL_UNAVAILABLE, INSUFFICIENT_STORAGE, ROOT_UNAVAILABLE, PAYLOAD_TOO_LARGE,
+    INTERNAL. Timestamps are RFC 3339 UTC strings.
+
+    """
+
+    def __init__(self, channel):
+        """Constructor.
+
+        Args:
+            channel: A grpc.Channel.
+        """
+        self.GetSettings = channel.unary_unary(
+                '/atlas.v1.CodingService/GetSettings',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.FromString,
+                _registered_method=True)
+        self.ListModels = channel.unary_unary(
+                '/atlas.v1.CodingService/ListModels',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsResponse.FromString,
+                _registered_method=True)
+        self.SetActiveProfile = channel.unary_unary(
+                '/atlas.v1.CodingService/SetActiveProfile',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SetActiveProfileRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.FromString,
+                _registered_method=True)
+        self.PutCredential = channel.unary_unary(
+                '/atlas.v1.CodingService/PutCredential',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.PutCredentialRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.FromString,
+                _registered_method=True)
+        self.DeleteCredential = channel.unary_unary(
+                '/atlas.v1.CodingService/DeleteCredential',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ProviderRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.FromString,
+                _registered_method=True)
+        self.TestConnection = channel.unary_unary(
+                '/atlas.v1.CodingService/TestConnection',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionResponse.FromString,
+                _registered_method=True)
+        self.GetLocalRecommendation = channel.unary_unary(
+                '/atlas.v1.CodingService/GetLocalRecommendation',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.LocalRecommendation.FromString,
+                _registered_method=True)
+        self.StartDownload = channel.unary_unary(
+                '/atlas.v1.CodingService/StartDownload',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.StartDownloadRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+                _registered_method=True)
+        self.GetDownload = channel.unary_unary(
+                '/atlas.v1.CodingService/GetDownload',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+                _registered_method=True)
+        self.CancelDownload = channel.unary_unary(
+                '/atlas.v1.CodingService/CancelDownload',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+                _registered_method=True)
+        self.RetryDownload = channel.unary_unary(
+                '/atlas.v1.CodingService/RetryDownload',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+                _registered_method=True)
+        self.ListRoots = channel.unary_unary(
+                '/atlas.v1.CodingService/ListRoots',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootsResponse.FromString,
+                _registered_method=True)
+        self.ListRootEntries = channel.unary_unary(
+                '/atlas.v1.CodingService/ListRootEntries',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesResponse.FromString,
+                _registered_method=True)
+        self.ListWorkspaces = channel.unary_unary(
+                '/atlas.v1.CodingService/ListWorkspaces',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.PageRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListWorkspacesResponse.FromString,
+                _registered_method=True)
+        self.CreateWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/CreateWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateWorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.GetWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/GetWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.PromoteWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/PromoteWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.PromoteWorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.RefreshWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/RefreshWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.CloseWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/CloseWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.ExportWorkspace = channel.unary_unary(
+                '/atlas.v1.CodingService/ExportWorkspace',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ExportResponse.FromString,
+                _registered_method=True)
+        self.SetConsent = channel.unary_unary(
+                '/atlas.v1.CodingService/SetConsent',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SetConsentRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+                _registered_method=True)
+        self.GetTree = channel.unary_unary(
+                '/atlas.v1.CodingService/GetTree',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeResponse.FromString,
+                _registered_method=True)
+        self.GetFile = channel.unary_unary(
+                '/atlas.v1.CodingService/GetFile',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetFileRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.FileContent.FromString,
+                _registered_method=True)
+        self.SearchFiles = channel.unary_unary(
+                '/atlas.v1.CodingService/SearchFiles',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesResponse.FromString,
+                _registered_method=True)
+        self.ListSessions = channel.unary_unary(
+                '/atlas.v1.CodingService/ListSessions',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsResponse.FromString,
+                _registered_method=True)
+        self.CreateSession = channel.unary_unary(
+                '/atlas.v1.CodingService/CreateSession',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateSessionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.FromString,
+                _registered_method=True)
+        self.GetSession = channel.unary_unary(
+                '/atlas.v1.CodingService/GetSession',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SessionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.FromString,
+                _registered_method=True)
+        self.ListHistory = channel.unary_unary(
+                '/atlas.v1.CodingService/ListHistory',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryResponse.FromString,
+                _registered_method=True)
+        self.CreateSnapshot = channel.unary_unary(
+                '/atlas.v1.CodingService/CreateSnapshot',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateSnapshotRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SnapshotRecord.FromString,
+                _registered_method=True)
+        self.SubmitTurn = channel.unary_unary(
+                '/atlas.v1.CodingService/SubmitTurn',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SubmitTurnRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+                _registered_method=True)
+        self.GetRun = channel.unary_unary(
+                '/atlas.v1.CodingService/GetRun',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+                _registered_method=True)
+        self.ListRunEvents = channel.unary_unary(
+                '/atlas.v1.CodingService/ListRunEvents',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsResponse.FromString,
+                _registered_method=True)
+        self.CancelRun = channel.unary_unary(
+                '/atlas.v1.CodingService/CancelRun',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+                _registered_method=True)
+        self.GetChangeset = channel.unary_unary(
+                '/atlas.v1.CodingService/GetChangeset',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+                _registered_method=True)
+        self.ApplyChangeset = channel.unary_unary(
+                '/atlas.v1.CodingService/ApplyChangeset',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+                _registered_method=True)
+        self.DiscardChangeset = channel.unary_unary(
+                '/atlas.v1.CodingService/DiscardChangeset',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+                _registered_method=True)
+        self.UndoChangeset = channel.unary_unary(
+                '/atlas.v1.CodingService/UndoChangeset',
+                request_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+                response_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+                _registered_method=True)
+
+
+class CodingServiceServicer:
+    """===========================================================================
+    Coding
+
+    A separate service on the same authenticated server. It shares nothing with
+    the thinking pipeline: its own conversations, history, workspaces, model
+    selection and credentials, kept by app/coding_layer. Every request carries a
+    CodingCaller whose user_id Java takes from the verified JWT; Python checks
+    ownership again on every resource, and another user's resource is NOT_FOUND
+    exactly as an unknown one is. Failures use the same atlas-error-code
+    trailer: CODING_NOT_FOUND, CODING_CONFLICT, CODING_STALE, CODING_INVALID,
+    CODING_BUSY, CODING_SETUP_REQUIRED, CONSENT_REQUIRED, PROVIDER_AUTH,
+    PROVIDER_ENTITLEMENT, PROVIDER_RATE_LIMIT, PROVIDER_TIMEOUT,
+    PROVIDER_NETWORK, PROVIDER_MODEL, PROVIDER_ERROR, CONTEXT_TOO_LARGE,
+    MODEL_UNAVAILABLE, INSUFFICIENT_STORAGE, ROOT_UNAVAILABLE, PAYLOAD_TOO_LARGE,
+    INTERNAL. Timestamps are RFC 3339 UTC strings.
+
+    """
+
+    def GetSettings(self, request, context):
+        """Setup and model selection
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListModels(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetActiveProfile(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def PutCredential(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DeleteCredential(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def TestConnection(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetLocalRecommendation(self, request, context):
+        """The local model: recommendation for this machine and its download
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def StartDownload(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetDownload(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CancelDownload(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RetryDownload(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListRoots(self, request, context):
+        """Approved project roots and workspaces
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListRootEntries(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListWorkspaces(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CreateWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def PromoteWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def RefreshWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CloseWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ExportWorkspace(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SetConsent(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetTree(self, request, context):
+        """Files, read-only
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetFile(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SearchFiles(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListSessions(self, request, context):
+        """Coding conversations
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CreateSession(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetSession(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListHistory(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CreateSnapshot(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def SubmitTurn(self, request, context):
+        """Turns: accepted at once, then observed through events
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetRun(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ListRunEvents(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def CancelRun(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def GetChangeset(self, request, context):
+        """Review of staged edits
+        """
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def ApplyChangeset(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def DiscardChangeset(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+    def UndoChangeset(self, request, context):
+        """Missing associated documentation comment in .proto file."""
+        context.set_code(grpc.StatusCode.UNIMPLEMENTED)
+        context.set_details('Method not implemented!')
+        raise NotImplementedError('Method not implemented!')
+
+
+def add_CodingServiceServicer_to_server(servicer, server):
+    rpc_method_handlers = {
+            'GetSettings': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSettings,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.SerializeToString,
+            ),
+            'ListModels': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListModels,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsResponse.SerializeToString,
+            ),
+            'SetActiveProfile': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetActiveProfile,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SetActiveProfileRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.SerializeToString,
+            ),
+            'PutCredential': grpc.unary_unary_rpc_method_handler(
+                    servicer.PutCredential,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.PutCredentialRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.SerializeToString,
+            ),
+            'DeleteCredential': grpc.unary_unary_rpc_method_handler(
+                    servicer.DeleteCredential,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ProviderRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.SerializeToString,
+            ),
+            'TestConnection': grpc.unary_unary_rpc_method_handler(
+                    servicer.TestConnection,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionResponse.SerializeToString,
+            ),
+            'GetLocalRecommendation': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetLocalRecommendation,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.LocalRecommendation.SerializeToString,
+            ),
+            'StartDownload': grpc.unary_unary_rpc_method_handler(
+                    servicer.StartDownload,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.StartDownloadRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.SerializeToString,
+            ),
+            'GetDownload': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetDownload,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.SerializeToString,
+            ),
+            'CancelDownload': grpc.unary_unary_rpc_method_handler(
+                    servicer.CancelDownload,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.SerializeToString,
+            ),
+            'RetryDownload': grpc.unary_unary_rpc_method_handler(
+                    servicer.RetryDownload,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.SerializeToString,
+            ),
+            'ListRoots': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListRoots,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootsResponse.SerializeToString,
+            ),
+            'ListRootEntries': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListRootEntries,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesResponse.SerializeToString,
+            ),
+            'ListWorkspaces': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListWorkspaces,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.PageRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListWorkspacesResponse.SerializeToString,
+            ),
+            'CreateWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateWorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'GetWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'PromoteWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.PromoteWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.PromoteWorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'RefreshWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.RefreshWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'CloseWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.CloseWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'ExportWorkspace': grpc.unary_unary_rpc_method_handler(
+                    servicer.ExportWorkspace,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ExportResponse.SerializeToString,
+            ),
+            'SetConsent': grpc.unary_unary_rpc_method_handler(
+                    servicer.SetConsent,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SetConsentRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.SerializeToString,
+            ),
+            'GetTree': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetTree,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeResponse.SerializeToString,
+            ),
+            'GetFile': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetFile,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.GetFileRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.FileContent.SerializeToString,
+            ),
+            'SearchFiles': grpc.unary_unary_rpc_method_handler(
+                    servicer.SearchFiles,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesResponse.SerializeToString,
+            ),
+            'ListSessions': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListSessions,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsResponse.SerializeToString,
+            ),
+            'CreateSession': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateSession,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateSessionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.SerializeToString,
+            ),
+            'GetSession': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetSession,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SessionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.SerializeToString,
+            ),
+            'ListHistory': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListHistory,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryResponse.SerializeToString,
+            ),
+            'CreateSnapshot': grpc.unary_unary_rpc_method_handler(
+                    servicer.CreateSnapshot,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.CreateSnapshotRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.SnapshotRecord.SerializeToString,
+            ),
+            'SubmitTurn': grpc.unary_unary_rpc_method_handler(
+                    servicer.SubmitTurn,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.SubmitTurnRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.SerializeToString,
+            ),
+            'GetRun': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetRun,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.SerializeToString,
+            ),
+            'ListRunEvents': grpc.unary_unary_rpc_method_handler(
+                    servicer.ListRunEvents,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsResponse.SerializeToString,
+            ),
+            'CancelRun': grpc.unary_unary_rpc_method_handler(
+                    servicer.CancelRun,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.SerializeToString,
+            ),
+            'GetChangeset': grpc.unary_unary_rpc_method_handler(
+                    servicer.GetChangeset,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.SerializeToString,
+            ),
+            'ApplyChangeset': grpc.unary_unary_rpc_method_handler(
+                    servicer.ApplyChangeset,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.SerializeToString,
+            ),
+            'DiscardChangeset': grpc.unary_unary_rpc_method_handler(
+                    servicer.DiscardChangeset,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.SerializeToString,
+            ),
+            'UndoChangeset': grpc.unary_unary_rpc_method_handler(
+                    servicer.UndoChangeset,
+                    request_deserializer=grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.FromString,
+                    response_serializer=grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.SerializeToString,
+            ),
+    }
+    generic_handler = grpc.method_handlers_generic_handler(
+            'atlas.v1.CodingService', rpc_method_handlers)
+    server.add_generic_rpc_handlers((generic_handler,))
+    server.add_registered_method_handlers('atlas.v1.CodingService', rpc_method_handlers)
+
+
+ # This class is part of an EXPERIMENTAL API.
+class CodingService:
+    """===========================================================================
+    Coding
+
+    A separate service on the same authenticated server. It shares nothing with
+    the thinking pipeline: its own conversations, history, workspaces, model
+    selection and credentials, kept by app/coding_layer. Every request carries a
+    CodingCaller whose user_id Java takes from the verified JWT; Python checks
+    ownership again on every resource, and another user's resource is NOT_FOUND
+    exactly as an unknown one is. Failures use the same atlas-error-code
+    trailer: CODING_NOT_FOUND, CODING_CONFLICT, CODING_STALE, CODING_INVALID,
+    CODING_BUSY, CODING_SETUP_REQUIRED, CONSENT_REQUIRED, PROVIDER_AUTH,
+    PROVIDER_ENTITLEMENT, PROVIDER_RATE_LIMIT, PROVIDER_TIMEOUT,
+    PROVIDER_NETWORK, PROVIDER_MODEL, PROVIDER_ERROR, CONTEXT_TOO_LARGE,
+    MODEL_UNAVAILABLE, INSUFFICIENT_STORAGE, ROOT_UNAVAILABLE, PAYLOAD_TOO_LARGE,
+    INTERNAL. Timestamps are RFC 3339 UTC strings.
+
+    """
+
+    @staticmethod
+    def GetSettings(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetSettings',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListModels(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListModels',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListCodingModelsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetActiveProfile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/SetActiveProfile',
+            grpc__server_dot_generated_dot_atlas__service__pb2.SetActiveProfileRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingSettings.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PutCredential(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/PutCredential',
+            grpc__server_dot_generated_dot_atlas__service__pb2.PutCredentialRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DeleteCredential(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/DeleteCredential',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ProviderRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CredentialStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def TestConnection(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/TestConnection',
+            grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.TestConnectionResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetLocalRecommendation(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetLocalRecommendation',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.LocalRecommendation.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def StartDownload(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/StartDownload',
+            grpc__server_dot_generated_dot_atlas__service__pb2.StartDownloadRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetDownload(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetDownload',
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CancelDownload(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CancelDownload',
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RetryDownload(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/RetryDownload',
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.DownloadStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListRoots(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListRoots',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingCaller.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListRootsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListRootEntries(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListRootEntries',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListRootEntriesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListWorkspaces(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListWorkspaces',
+            grpc__server_dot_generated_dot_atlas__service__pb2.PageRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListWorkspacesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CreateWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CreateWorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def PromoteWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/PromoteWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.PromoteWorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def RefreshWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/RefreshWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CloseWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CloseWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ExportWorkspace(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ExportWorkspace',
+            grpc__server_dot_generated_dot_atlas__service__pb2.WorkspaceRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ExportResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SetConsent(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/SetConsent',
+            grpc__server_dot_generated_dot_atlas__service__pb2.SetConsentRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Workspace.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetTree(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetTree',
+            grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.GetTreeResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetFile(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetFile',
+            grpc__server_dot_generated_dot_atlas__service__pb2.GetFileRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.FileContent.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SearchFiles(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/SearchFiles',
+            grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.SearchFilesResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListSessions(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListSessions',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListSessionsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateSession(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CreateSession',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CreateSessionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetSession(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetSession',
+            grpc__server_dot_generated_dot_atlas__service__pb2.SessionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.CodingSession.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListHistory(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListHistory',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListHistoryResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CreateSnapshot(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CreateSnapshot',
+            grpc__server_dot_generated_dot_atlas__service__pb2.CreateSnapshotRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.SnapshotRecord.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def SubmitTurn(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/SubmitTurn',
+            grpc__server_dot_generated_dot_atlas__service__pb2.SubmitTurnRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetRun(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetRun',
+            grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ListRunEvents(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ListRunEvents',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.ListRunEventsResponse.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def CancelRun(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/CancelRun',
+            grpc__server_dot_generated_dot_atlas__service__pb2.RunRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.RunStatus.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def GetChangeset(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/GetChangeset',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def ApplyChangeset(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/ApplyChangeset',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def DiscardChangeset(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/DiscardChangeset',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
+
+    @staticmethod
+    def UndoChangeset(request,
+            target,
+            options=(),
+            channel_credentials=None,
+            call_credentials=None,
+            insecure=False,
+            compression=None,
+            wait_for_ready=None,
+            timeout=None,
+            metadata=None):
+        return grpc.experimental.unary_unary(
+            request,
+            target,
+            '/atlas.v1.CodingService/UndoChangeset',
+            grpc__server_dot_generated_dot_atlas__service__pb2.ChangesetActionRequest.SerializeToString,
+            grpc__server_dot_generated_dot_atlas__service__pb2.Changeset.FromString,
+            options,
+            channel_credentials,
+            insecure,
+            call_credentials,
+            compression,
+            wait_for_ready,
+            timeout,
+            metadata,
+            _registered_method=True)
