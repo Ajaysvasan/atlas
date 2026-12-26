@@ -93,6 +93,12 @@ uv run --no-sync python main.py serve              # gRPC server for the Java AP
   - It refuses to bind anywhere but loopback without TLS.
 - **One at a time:** only one of `start`, `serve` and `-q` runs per data directory. Each
   holds `data/run/atlas.lock`.
+- **Coding:** `serve` also hosts the coding layer's `CodingService`, behind the same service
+  token. If it fails to start, `serve` logs "Coding is unavailable" and keeps serving thinking.
+  Grant a projects folder from this machine with
+  `uv run --no-sync python scripts/coding_grant_root.py --user <user id> /path/to/projects`;
+  `--list` and `--revoke <root id>` manage grants. The `ATLAS_CODING_*` settings, the local
+  model choice and the REST mapping are in [`../BACKEND.md`](../BACKEND.md#coding).
 
 From another terminal, these monitors read the running service's state and write nothing:
 
@@ -128,10 +134,12 @@ inference/              one shared llama.cpp model per process; KV-cache checkpo
 data_layer/             ingestion: files → text → chunks → vectors → DiskANN generations
 storage/                PostgreSQL connections, SQLite setup, timestamps
 portability/            file locks, durable renames, process priority, the shared secrets file
-grpc_server/            the gRPC adapter: service token, one-at-a-time gate, uploads, settings
+grpc_server/            the gRPC adapter: service token, one-at-a-time gate, uploads, settings; coding_servicer.py
+coding_layer/           Coding: workspaces, safe paths, repository index and tools, agent loop, changesets,
+                        coding memory, encrypted keys, local model download/runtime, hosted adapters
 observability/          request telemetry, health checks, the published service state
 cli/                    the interactive loop, commands, rendering, monitors
-scripts/                corpus build, smoke tests, gRPC code generation, end-to-end driver
+scripts/                corpus build, smoke tests, gRPC code generation, end-to-end drivers, coding root grants
 download_models/        model download and llama.cpp install helpers
 test/                   the suite, one directory per layer
 docs/                   API reference
@@ -155,19 +163,24 @@ notes for every layer.
 | KV checkpoints | `data/inference_cache/` | Saved model state per conversation. Safe to delete; it is recomputed. |
 | Service state | `data/run/` | `atlas.lock` and `atlas.json`, read by `status` |
 | Model | `models/draft_model/` | `qwen2.5-3b-instruct-q4_k_m.gguf` |
+| SQLite (coding) | `data/coding/coding.db` | Coding workspaces, sessions, history, runs and events, changesets and journal, profiles, sealed API keys, consents, downloads. Separate from PostgreSQL on purpose; see [`../BACKEND.md`](../BACKEND.md#coding) |
+| Coding state | `data/coding/users/`, and `.atlas_coding/` inside each opened project | Standalone workspaces, the repository index, `current_work.md`, `changes.json`, snapshots, staged edits |
+| Coding model | `models/coding_model/` | `qwen2.5-coder-3b-instruct-q4_k_m.gguf`, only once downloaded from Coding settings (verified by SHA-256) |
+| Coding key | `~/.config/atlas/coding.key` | The key that seals saved API keys (0600; `ATLAS_CODING_KEY_FILE` moves it) |
 
 ## Tests
 
 ```bash
 uv run --no-sync pytest test/ -m "not real_model and not live"   # fast (~30 s); no database or model needed
 uv run --no-sync pytest test/grpc_testing/ -v                    # gRPC server over loopback
+uv run --no-sync pytest test/coding_testing/ -v                  # the coding layer (no model, no network, no keys)
 uv run --no-sync pytest test/ -m real_model                      # the real model; ~5.5 min on a CPU
 uv run --no-sync pytest test/live_testing/ -v                    # real PostgreSQL, throwaway ids
 uv run --no-sync python scripts/generate_grpc.py --check         # are the gRPC bindings current?
 ```
 
-- **Expected result:** the full run has **2500 passed**: 2486 without the model, plus 14
-  `real_model` tests. Where `diskannpy` has no wheel (macOS, ARM Linux), the DiskANN-specific
+- **Expected result:** the full run has **2676 passed**: 2662 without the model (176 of them
+  in `test/coding_testing/`, which need neither a database nor the model), plus 14 `real_model` tests. Where `diskannpy` has no wheel (macOS, ARM Linux), the DiskANN-specific
   tests skip themselves (`needs_diskann`, and the `real_diskann` fixture). The exact backend
   has its own tests in `test/data_layer_testing/test_exact_index.py`.
 - **Every platform:** `.github/workflows/ci.yml` runs the suite without the model on Linux
@@ -179,7 +192,18 @@ uv run --no-sync python scripts/generate_grpc.py --check         # are the gRPC 
 - **Self-skipping:** the `live` and `real_model` suites skip themselves when PostgreSQL or
   the model isn't available. `-rs` shows why.
 - **Full stack:** `scripts/backend_e2e.py` drives the running Java API end to end. It writes
-  throwaway `e2e_*` users.
+  throwaway `e2e_*` users. `scripts/coding_e2e.py --launch` checks the Coding section through Java
+  and Python in a throwaway stack: a PostgreSQL container, a coding-only gRPC server with the
+  scripted provider, and the Java jar. It is offline and needs no keys.
+- **Coding isolation:** `conftest.py` also points the coding data and model folders and the key
+  file at per-test temporary paths. Hosted adapters are tested only against fake SDK clients,
+  and downloads only against a mock transport. No test makes a real provider call or downloads
+  the model. The fake llama.cpp refuses any argument the installed `llama-cpp-python` does not
+  accept.
+- **Live coding check (opt-in):** `scripts/coding_e2e.py --launch --live local gemini` uses
+  real models. It downloads the local model into `models/coding_model/` (2.1 GB, SHA-256
+  checked), runs one turn on it, then runs one short billed turn per named provider with the key
+  from its `*_API_KEY` variable. See BACKEND.md.
 
 See [`test/HOW_TO.md`](test/HOW_TO.md) for more.
 

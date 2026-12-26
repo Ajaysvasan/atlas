@@ -18,8 +18,12 @@ from grpc_server.settings import GrpcSettings
 logger = get_logger(__name__)
 
 
-def build_server(servicer: AtlasServicer, settings: GrpcSettings, port: int | None = None) -> Tuple[grpc.Server, int]:
-    """A server with the service-token check, message limits and TLS when configured; not started."""
+def build_server(servicer: AtlasServicer, settings: GrpcSettings, port: int | None = None,
+                 coding=None) -> Tuple[grpc.Server, int]:
+    """A server with the service-token check, message limits and TLS when configured; not started.
+
+    coding: a CodingServicer to register beside AtlasService (same token check), or None.
+    """
     options = [
         ("grpc.max_receive_message_length", settings.max_message_bytes),
         ("grpc.max_send_message_length", settings.max_message_bytes),
@@ -33,6 +37,8 @@ def build_server(servicer: AtlasServicer, settings: GrpcSettings, port: int | No
         maximum_concurrent_rpcs=settings.workers,
     )
     pb_grpc.add_AtlasServiceServicer_to_server(servicer, server)
+    if coding is not None:
+        pb_grpc.add_CodingServiceServicer_to_server(coding, server)
     address = f"{settings.bind}:{settings.port if port is None else port}"
     if settings.tls:
         credentials = grpc.ssl_server_credentials(
@@ -59,6 +65,7 @@ def serve(settings: GrpcSettings | None = None, acquisition: bool = True, lease=
     uploads = UploadIngestion(refresh_retrieval=components.retriever.refresh)
     server = None
     servicer = None
+    coding_service = None
     try:
         if lease is not None:
             lease.attach(components)
@@ -69,7 +76,8 @@ def serve(settings: GrpcSettings | None = None, acquisition: bool = True, lease=
             lease.publish()
         servicer = AtlasServicer(pipeline, uploads, settings, OperationGate(settings.max_waiting),
                                  exchanges=conversation_table.open_conversation_table())
-        server, port = build_server(servicer, settings)
+        coding_service, coding = _start_coding()
+        server, port = build_server(servicer, settings, coding=coding)
         stop = threading.Event()
         # SIGBREAK is Ctrl+Break in a Windows console, which has no SIGTERM to send.
         for sig in (signal.SIGINT, signal.SIGTERM, getattr(signal, "SIGBREAK", None)):
@@ -86,7 +94,24 @@ def serve(settings: GrpcSettings | None = None, acquisition: bool = True, lease=
     finally:
         if server is not None:
             server.stop(None)
+        if coding_service is not None:
+            coding_service.close()
         if servicer is not None and servicer.exchanges is not None:
             servicer.exchanges.close()
         uploads.close()
         components.close()
+
+
+def _start_coding():
+    """The coding layer, recovered from any unfinished work; Atlas still serves thinking if it cannot start."""
+    try:
+        from coding_layer.service import CodingService
+        from coding_layer.settings import CodingSettings
+        from grpc_server.coding_servicer import CodingServicer
+
+        service = CodingService(CodingSettings.from_environment())
+        service.recover()
+        return service, CodingServicer(service)
+    except Exception as error:
+        logger.error("Coding is unavailable: %s", error.__class__.__name__)
+        return None, None

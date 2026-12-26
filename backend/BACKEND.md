@@ -247,6 +247,163 @@ Python's gRPC `QueryResponse` (matching request id, a non-empty answer, a known 
 builds the REST body. Because it has no route, nothing outside the process can post an
 answer into it.
 
+## Coding
+
+A repository-aware coding assistant under `/coding/**`, using the same call path as everything else:
+
+```text
+React /coding ──REST──▶ Java CodingController ──gRPC CodingService──▶ Python app/coding_layer ──▶ local llama.cpp model
+                                                                                                  └▶ Anthropic / OpenAI / Gemini (fixed origins)
+```
+
+The browser never reaches Python or a provider, and Java never calls a provider. The model gets
+eight read-only tools (`list_directory`, `find_files`, `search_text`, `read_file`, `read_range`,
+`find_definition`, `find_references`, `get_diff`) plus three actions (`propose_changes`,
+`ask_user`, `finish`). It gets **no shell, no execution, no network and no paths outside the
+workspace**. It cannot reach `.git` internals, `.env` or key files, `.atlas_coding/` or Atlas
+state. A turn is bounded: 10 tool rounds, 2 repairs of malformed output, repeated identical
+calls blocked, a 15-minute deadline and a context budget. Proposed edits are **staged**, never
+written. The user reviews a unified diff and chooses **Apply** (the base SHA-256 of each file is
+re-checked, written atomically and journalled), **Discard**, or **Undo**. Undo is refused if a
+file changed after Apply. Nothing Atlas writes is ever run: every proposal, `changes.json` and
+`current_work.md` says "not executed".
+
+### Setting it up
+
+1. **Choose a model** in Coding → Settings. The choice is per account. It takes effect on the
+   next turn, with no restart, and is version-checked: a stale tab gets 409 `CODING_STALE` or
+   `PROFILE_CHANGED`.
+   - **Local**: the reviewed manifest `app/coding_layer/local_models.json` holds one model,
+     **Qwen2.5-Coder-3B-Instruct Q4_K_M**. It is pinned to Hugging Face revision `f74adce6…`,
+     with SHA-256 `724fb256…`, 2.1 GB, under the Qwen Research licence (non-commercial). Settings
+     shows the measured hardware, the free disk, the licence and the destination. The download
+     starts only after the user ticks the consent box. It runs in Python, resumes a partial
+     `.part`, follows redirects only to `huggingface.co`/`*.hf.co` over HTTPS, checks disk space,
+     verifies the SHA-256 before use, and can be cancelled and retried. It is stored in
+     `app/models/coding_model/`.
+   - **Why this model:** measured on the reference laptop (Core Ultra 7 255HX, 15 GiB RAM, RTX
+     5050 8 GB), the 3B Q4_K_M generated 16.1 tok/s on the CPU at 3.9 GB peak RSS. The 7B ran
+     at 8.1 tok/s and 8.5 GB, which does not fit beside the thinking model and a desktop.
+     Context is 16k, output 2048 tokens, 8 threads. It offloads every layer to the GPU when
+     llama.cpp has a usable CUDA device, and is released after 10 idle minutes.
+   - **Hosted**: paste an Anthropic, OpenAI or Gemini API key. It goes to Java in one PUT body,
+     then to Python in one authenticated gRPC call. There it is sealed with AES-256-GCM (the
+     associated data binds user and provider) under a wrapping key in a separate owner-only file
+     (`~/.config/atlas/coding.key`, or `ATLAS_CODING_KEY_FILE`; a group- or world-readable key
+     file is refused). Without secure storage, only session-only keys can be saved: they are held
+     in memory for 8 hours. **A key is never returned, logged, put in a URL or stored in the
+     browser.** "Check key" and the model list use only each provider's free metadata endpoint.
+     SDK retries are off, and only the fixed origins `api.anthropic.com`, `api.openai.com` and
+     `generativelanguage.googleapis.com` are used.
+   - **Anthropic refusal fallback:** for `claude-fable-5-2`, `claude-fable-5-1`,
+     `claude-opus-5-5`, `claude-opus-5` and `claude-sonnet-5-5`, requests are sent with the
+     `server-side-fallback-2026-07-01` beta and `fallbacks: "default"`. If Anthropic's safety
+     classifiers decline, Anthropic may answer with a fallback model. Settings says so, and the
+     run's events name the model that answered.
+2. **Allow the provider per workspace.** Before any of a workspace's context is sent to a hosted
+   provider, the user must tick that provider in the workspace's inspector. Until then a submit
+   returns 428 `CONSENT_REQUIRED`. Excluded files are never sent.
+3. **Grant a projects folder** to open existing projects or create new ones. Standalone
+   workspaces need no grant: they live in Atlas storage and can later be promoted with "Save as
+   project". Grants are made only from the machine's terminal, never from the browser:
+
+   ```bash
+   cd app
+   uv run --no-sync python scripts/coding_grant_root.py --user <user id from Coding settings> /path/to/projects
+   uv run --no-sync python scripts/coding_grant_root.py --user <id> --list
+   uv run --no-sync python scripts/coding_grant_root.py --user <id> --revoke <root id>
+   ```
+
+   `/`, the home directory and Atlas's own data are refused. Inside a granted folder, opening a
+   project writes `.atlas_coding/` (workspace.json, index, sessions, staging) and adds that
+   folder to `.git/info/exclude`. Atlas reads `.git` only for branch hints and never runs git.
+
+If the coding layer fails to start, `main.py serve` logs "Coding is unavailable" and keeps
+serving thinking. Every `/coding` call then returns 503 `CODING_UNAVAILABLE`.
+
+### Python configuration
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ATLAS_CODING_DIR` | `app/data/coding` | the coding database, per-user state and standalone workspaces |
+| `ATLAS_CODING_MODELS_DIR` | `app/models/coding_model` | the local coding model |
+| `ATLAS_CODING_KEY_FILE` | `~/.config/atlas/coding.key` | the wrapping key for saved API keys (created 0600) |
+| `ATLAS_CODING_DISABLE_HOSTED` | off | `1` turns hosted providers off entirely |
+| `ATLAS_CODING_MAX_ROUNDS` / `_TURN_DEADLINE` | `10` / `900` s | per-turn limits |
+| `ATLAS_CODING_WORKERS` / `_MAX_QUEUED` | `2` / `8` | turns running at once / waiting beyond that |
+| `ATLAS_CODING_HOSTED_CONTEXT` | `60000` | the most input tokens sent to a hosted model per request |
+| `ATLAS_CODING_LOCAL_IDLE` | `600` s | release the local model after this long idle |
+| `ATLAS_CODING_TEST_PROVIDER` | off | `1` offers the deterministic **scripted** provider (tests and the e2e; never a model) |
+
+**Storage.** Coding keeps its records in its own SQLite file, `data/coding/coding.db` (WAL,
+0600, migrated with `PRAGMA user_version`; a newer schema is refused). Every owned row is keyed
+by `(user_id, id)`, with composite foreign keys, so one user's row can never reference
+another's. This deliberately diverges from the PostgreSQL registry the thinking conversations
+use:
+- coding state is local to the machine whose folders it edits;
+- the journal, staging and SQLite rows must commit together with the files beside them;
+- the coding layer must keep working when PostgreSQL is down.
+
+Coding memory is separate from thinking memory. Per session, `current_work.md`, `changes.json`
+and snapshots are written from recorded facts (runs, changesets, files) and never from model
+claims.
+
+### REST ↔ gRPC mapping
+
+Every route needs a Bearer token. The caller is always the token's subject: a body naming
+`caller`, `userId`, `user_id`, `user` or `owner` is refused with 400, and so is any unknown
+field. A malformed id is a 404 without calling Python. Another user's resource gets exactly the
+same 404 (`CODING_NOT_FOUND`, the same message) as an unknown one. Responses carry
+`Cache-Control: no-store`. JSON field names are lowerCamel versions of the proto's, with every
+field present and 64-bit numbers as JSON numbers.
+
+| REST | RPC | Notes |
+|---|---|---|
+| `GET /coding/settings` | `GetSettings` | active profile + version, providers, storage, `userId` (for the grant command) |
+| `PUT /coding/settings/active` `{provider, modelId, expectedVersion}` | `SetActiveProfile` | 409 when `expectedVersion` is not current (0 matches only a never-set profile) |
+| `GET /coding/providers/{p}/models` | `ListModels` | free endpoint only |
+| `PUT /coding/providers/{p}/credential` `{apiKey, sessionOnly, modelId?}` | `PutCredential` | write-only; never echoed |
+| `DELETE /coding/providers/{p}/credential` | `DeleteCredential` | stops runs using it (`runsStopped`) |
+| `POST /coding/providers/{p}/test` `{modelId?}` | `TestConnection` | `billable` is always false for the built-in checks |
+| `GET /coding/local/recommendation` | `GetLocalRecommendation` | hardware, reasons, warnings, licence, free disk |
+| `POST /coding/local/downloads` `{modelKey, clientRequestId?}` → 202 | `StartDownload` | |
+| `GET /coding/local/downloads/{id}`, `POST …/{id}/cancel`, `POST …/{id}/retry` | `GetDownload`, `CancelDownload`, `RetryDownload` | |
+| `GET /coding/roots`, `GET /coding/roots/{id}/entries?path=` | `ListRoots`, `ListRootEntries` | `grantCommand` when none |
+| `GET /coding/workspaces?limit&cursor`, `POST /coding/workspaces` `{kind, rootId?, path?, name?, clientRequestId?}` → 201 | `ListWorkspaces`, `CreateWorkspace` | kind `standalone`, `existing`, `new` |
+| `GET /coding/workspaces/{id}` | `GetWorkspace` | |
+| `POST /coding/workspaces/{id}/promote` `{rootId, path, name, expectedRevision}` | `PromoteWorkspace` | copy + manifest verify + atomic switch, recoverable |
+| `POST /coding/workspaces/{id}/refresh`, `/close` | `RefreshWorkspace`, `CloseWorkspace` | |
+| `GET /coding/workspaces/{id}/export` | `ExportWorkspace` | `application/zip` attachment; state, excluded, binary and large files skipped |
+| `PUT /coding/workspaces/{id}/consents/{p}` `{granted}` | `SetConsent` | hosted providers only |
+| `GET /coding/workspaces/{id}/tree?path&cursor&limit`, `/file?path&sessionId&changesetId`, `/search?q&limit` | `GetTree`, `GetFile`, `SearchFiles` | `pending: true` marks a staged version; ripgrep, else a built-in scan |
+| `GET /coding/sessions?workspaceId&limit&cursor`, `POST /coding/sessions` `{workspaceId, title?, clientRequestId?}` → 201 | `ListSessions`, `CreateSession` | a coding conversation |
+| `GET /coding/sessions/{id}`, `GET …/{id}/history?limit&cursor` | `GetSession`, `ListHistory` | `currentWork`, active run, pending changeset |
+| `POST /coding/sessions/{id}/snapshots` `{label?}` → 201 | `CreateSnapshot` | |
+| `POST /coding/sessions/{id}/turns` `{clientRequestId, task, attachmentRefs, expectedWorkspaceRevision, expectedProfileVersion}` → 202 | `SubmitTurn` | async; same `clientRequestId` + same payload → the same run (`deduplicated`), different payload → 409 `IDEMPOTENCY_MISMATCH`; one active run per session (429 + `Retry-After`) |
+| `GET /coding/runs/{id}`, `GET …/{id}/events?after&limit`, `POST …/{id}/cancel` | `GetRun`, `ListRunEvents`, `CancelRun` | poll events by sequence; `cursorExpired` when older ones were pruned |
+| `GET /coding/changesets/{id}` | `GetChangeset` | `executed` is always false |
+| `POST /coding/changesets/{id}/apply`, `/discard`, `/undo` `{revision}` | `ApplyChangeset`, `DiscardChangeset`, `UndoChangeset` | `revision` must be the reviewed one, else 409 |
+
+Errors keep the coding layer's specific code, and its user-facing message comes from the
+`atlas-safe-message` trailer. Internal failures get a generic message.
+
+| Code | HTTP |
+|---|---|
+| `CODING_NOT_FOUND` | 404 |
+| `CODING_INVALID`, `PATH_REJECTED`, `INVALID_CURSOR`, `VALIDATION_FAILED` | 400 |
+| `PATH_EXCLUDED` | 403 |
+| `CODING_STALE`, `PROFILE_CHANGED`, `WORKSPACE_CHANGED`, `WORKSPACE_CLOSED`, `CODING_CONFLICT`, `IDEMPOTENCY_MISMATCH`, `ROOT_UNAVAILABLE` | 409 |
+| `CODING_SETUP_REQUIRED`, `CREDENTIAL_REQUIRED`, `MODEL_NOT_INSTALLED`, `CONSENT_REQUIRED`, `PROVIDER_DISABLED` | 428 |
+| `CODING_BUSY`, `PROVIDER_RATE_LIMIT` | 429 + `Retry-After` |
+| `PROVIDER_AUTH`, `PROVIDER_ENTITLEMENT`, `PROVIDER_MODEL` | 424 (a rejected provider key is never a 401, which would sign the user out) |
+| `CONTEXT_TOO_LARGE`, `PROVIDER_REFUSED` | 422 |
+| `PAYLOAD_TOO_LARGE` | 413 |
+| `INSUFFICIENT_STORAGE` | 507 |
+| `PROVIDER_NETWORK`, `PROVIDER_ERROR` | 502 |
+| `PROVIDER_TIMEOUT` | 504 |
+| `MODEL_UNAVAILABLE`, `CODING_UNAVAILABLE` | 503 |
+| `PROVIDER_OVERLOADED` | 503 + `Retry-After` |
+
 ## Security model
 
 - **Passwords:** Argon2id (BouncyCastle via Spring Security) with a random 16-byte salt per
@@ -295,4 +452,35 @@ cd app && uv run --no-sync pytest test/ -m "not real_model"     # includes test/
 cd app && uv run --no-sync python scripts/generate_grpc.py --check
 # Real end to end, with both services running (writes e2e_* users and one small private document):
 cd app && uv run --no-sync python scripts/backend_e2e.py --base-url http://localhost:8080
+# Coding end to end, offline and keyless, in a throwaway stack (Docker or Podman; build the jar first):
+cd atlas && ./mvnw -o package -DskipTests
+cd app && uv run --no-sync python scripts/coding_e2e.py --launch
 ```
+
+`coding_e2e.py --launch` starts a disposable PostgreSQL container, a coding-only Python gRPC
+server with the scripted provider, and the real Java jar, all in a temporary folder that never
+touches `app/.env` or the secrets file. It then drives the whole REST flow:
+- settings and switching;
+- write-only keys;
+- workspace, conversation and async turns with event polling;
+- proposal → pending view → Apply → Undo;
+- revision and idempotency checks, busy and cancel;
+- consent, export, granted folder, search and exclusions;
+- isolation between two users.
+
+Last, it checks that no key, token or password reached a log or the stored data in clear.
+
+`--launch --live local gemini` runs the same stack against real models instead of the scripted
+provider, and is the only check that does. It is opt-in, because `local` downloads the 2.1 GB
+model into `app/models/coding_model/` through `POST /coding/local/downloads` (once; a verified
+file is reused), and each provider name sends one short billed turn. The key is read from that
+provider's `*_API_KEY` variable in your shell. It is sent only as a session-only credential
+through `PUT /coding/providers/{p}/credential` and deleted afterwards. It is removed from every
+child process's environment, and the leak checks cover it too. Each turn asks for `greet.py`
+in a throwaway workspace. The proposal is applied and read back, never run.
+`--model gemini=<id>` picks a model other than the recommended one.
+
+The default Gemini model is `gemini-3.8-flash`. Google suggests it in the 404 it now returns for
+`gemini-2.5-pro`, which keys created recently can still list and describe but not use. When a
+provider answers 503 or 529, the turn fails as `PROVIDER_OVERLOADED` with a 30-second retry
+hint, and the user can try again or switch models.

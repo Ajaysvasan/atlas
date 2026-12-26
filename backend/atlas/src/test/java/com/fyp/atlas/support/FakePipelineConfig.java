@@ -23,11 +23,17 @@ public class FakePipelineConfig {
 		return new FakePipeline();
 	}
 
+	@Bean
+	FakeCodingService fakeCodingService() {
+		return new FakeCodingService();
+	}
+
 	@Bean(destroyMethod = "shutdownNow")
-	Server fakePipelineServer(FakePipeline fake, @Value("${atlas.grpc.service-token}") String token)
-			throws IOException {
+	Server fakePipelineServer(FakePipeline fake, FakeCodingService coding,
+			@Value("${atlas.grpc.service-token}") String token) throws IOException {
 		return InProcessServerBuilder.forName(NAME)
 			.addService(fake)
+			.addService(coding)
 			.intercept(fake.tokenCheck(token))
 			.build()
 			.start();
