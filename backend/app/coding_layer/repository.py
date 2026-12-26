@@ -95,10 +95,13 @@ class RepositoryIndex:
 
     def _connect(self) -> sqlite3.Connection:
         self.database.parent.mkdir(parents=True, exist_ok=True)
+        connection = None
         try:
             connection = sqlite3.connect(str(self.database), timeout=10.0)
             connection.executescript(SCHEMA)
         except sqlite3.DatabaseError:
+            if connection is not None:
+                connection.close()          # Windows cannot delete a file that is still open
             for suffix in ("", "-wal", "-shm"):
                 try:
                     os.unlink(f"{self.database}{suffix}")

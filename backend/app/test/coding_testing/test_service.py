@@ -2,6 +2,7 @@
 
 import json
 import logging
+import os
 import time
 from types import SimpleNamespace
 
@@ -203,9 +204,8 @@ def test_credentials_are_never_returned_or_logged(service, caplog):
         service.put_credential(ALICE, "anthropic", "has spaces in it 1234567890", False)
 
 
+@pytest.mark.skipif(os.name != "posix", reason="POSIX permission bits: Windows cannot make the key file group-readable")
 def test_session_only_fallback_when_storage_is_insecure(settings, tmp_path):
-    import os
-
     key_file = tmp_path / "loose.key"
     key_file.write_bytes(os.urandom(32))
     key_file.chmod(0o644)
